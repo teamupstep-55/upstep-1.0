@@ -7,7 +7,7 @@ import mailer
 import services
 import storage
 from core import site_settings
-from security import EMAIL_RE, allow, bad, client_ip, text
+from security import EMAIL_RE, allow, bad, check_password_hash, client_ip, generate_password_hash, make_token, password_problem, text
 
 bp = Blueprint("public", __name__, url_prefix="/api")
 
@@ -56,6 +56,15 @@ def apply():
         timeline = 0
     if timeline not in (1, 3, 4, 6) and (timeline is not None or role_row["requires_test"]):
         bad("Please choose how long you want the internship to be: 1, 3, 4 or 6 months.")
+    password = f.get("password") or ""
+    account = None
+    if role_row["requires_test"]:                    # these roles run on a login dashboard
+        problem = password_problem(password)
+        if problem:
+            bad(problem)
+        account = db.one("select * from users where lower(email)=%s", (email,))
+        if account and not check_password_hash(account["password_hash"], password):
+            bad("This email already has an account. Enter that account's password, or use Forgot password on the sign-in page.", 409)
     if db.one("select 1 from applications where lower(email)=%s and role_applied=%s", (email, role)):
         bad("You have already applied for this role with this email. We will contact you if you are shortlisted.", 409)
     if f.get("accept_terms") not in ("1", "true", "on", "yes"):
@@ -77,7 +86,15 @@ def apply():
                      values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning *""",
                  (name, email, phone, college, role, message, key, (file.filename or "resume")[:160], timeline,
                   "test_open" if role_row["requires_test"] else None))
-    services.record_consent(("terms", "privacy", "internship-terms"), "apply", None, email, client_ip())
+    user_payload = None
+    if role_row["requires_test"]:
+        if not account:
+            account = db.one("""insert into users (name,email,phone,password_hash,role,college,email_verified) values (%s,%s,%s,%s,'applicant',%s,true) returning *""",
+                             (name, email, phone, generate_password_hash(password), college))
+        db.run("update applications set applicant_user_id=%s where id=%s", (account["id"], row["id"]))
+        from routes.auth_routes import me_payload
+        user_payload = {"token": make_token(account), "user": me_payload(account)}
+    services.record_consent(("terms", "privacy", "internship-terms"), "apply", user_payload and account["id"], email, client_ip())
     try:
         ai.screen_application(row["id"])              # sorts the admin list by skill match; never rejects anyone
     except Exception:
@@ -87,10 +104,9 @@ def apply():
     if role_row["requires_test"]:                    # software-engineer track: the test lives on their dashboard
         mailer.send_mail(email, f"Your {company} application and test link",
                          f"Hi {name},\n\nThank you for applying for {role} ({timeline}-month internship) at {company}.\n\n"
-                         f"Open your dashboard to take the online test: {link}\n\n- 30 multiple-choice questions, 30 seconds each\n- Pass mark: 21 out of 30\n"
+                         f"Sign in with this email to take the online test: {services.site_url()}/login\n\n- 30 multiple-choice questions, 30 seconds each\n- Pass mark: 21 out of 30\n"
                          f"- You get 3 attempts; after that you can try again 2 days later\n- Pass, and your offer letter arrives the next day\n\nGood luck!\n\n– {company}")
-        return jsonify(message="We have received your application. Open your dashboard to take the online test.",
-                       status_url=f"/status/{row['access_token'] or link.rsplit('/', 1)[-1]}"), 201
+        return jsonify(message="We have received your application. Open your dashboard to take the online test.", status_url="/me", **(user_payload or {})), 201
     sent_test = services.automation_on() and automation.send_test_invite(row)
     if not sent_test:
         mailer.send_mail(email, f"We received your application – {company}",

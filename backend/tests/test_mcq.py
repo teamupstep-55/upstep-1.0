@@ -12,12 +12,17 @@ SWE, COMMERCE = "Software Engineer Intern", "Commerce Intern"
 
 def apply(client, email, role=SWE, months="3"):
     data = {"name": "Test Intern", "email": email, "phone": "9876500123", "college": "COEP", "role": role, "accept_terms": "1",
-            "resume": (io.BytesIO(PDF), "cv.pdf")}
+            "password": "Intern1234", "resume": (io.BytesIO(PDF), "cv.pdf")}
     if months:
         data["timeline_months"] = months
     r = client.post("/api/applications", data=data, content_type="multipart/form-data")
     assert r.status_code == 201, r.json
-    return r.json["status_url"].rsplit("/", 1)[-1]
+    return db_token(email)
+
+
+def db_token(email):
+    import db
+    return db.one("select access_token from applications where lower(email)=%s order by id desc limit 1", (email,))["access_token"]
 
 
 def correct_for(qid):
@@ -43,14 +48,15 @@ def run_attempt(client, token, right):
 def test_roles_and_apply_rules(client):
     info = client.get("/api/public/info").json
     tracks = {r["title"]: (r["track"], r["requires_test"]) for r in info["role_tracks"]}
-    assert tracks[SWE] == ("cs", True) and tracks[COMMERCE] == ("commerce", False)
+    assert tracks[SWE] == ("cs", True) and tracks[COMMERCE] == ("commerce", True)       # both fields have their own test
     # the software-engineer role needs a valid timeline
     r = client.post("/api/applications", data={"name": "A B", "email": "nt@x.test", "phone": "9876500124", "college": "X", "role": SWE, "accept_terms": "1",
                                                "timeline_months": "2", "resume": (io.BytesIO(PDF), "cv.pdf")}, content_type="multipart/form-data")
     assert r.status_code == 400
-    tok = apply(client, "commerce@x.test", COMMERCE, "1")
-    p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["enabled"] is False                                # commerce has no test
+    # a password is needed: the applicant gets a real login
+    r = client.post("/api/applications", data={"name": "A B", "email": "nopw@x.test", "phone": "9876500125", "college": "X", "role": SWE, "accept_terms": "1",
+                                               "timeline_months": "3", "resume": (io.BytesIO(PDF), "cv.pdf")}, content_type="multipart/form-data")
+    assert r.status_code == 400
 
 
 def test_pass_flow_offer_repo_submit(client):
@@ -117,3 +123,52 @@ def test_test_is_balanced(client):
     ids = db.one("select question_ids from mcq_attempts where application_id=(select id from applications where access_token=%s)", (tok,))["question_ids"]
     rows = db.q("select topic, count(*) n from mcq_questions where id = any(%s) group by topic", (ids,))
     assert {r["topic"]: r["n"] for r in rows} == QUOTAS
+
+
+def test_login_dashboard_and_commerce_test(client):
+    import db
+    from mcq_bank import COMMERCE_QUOTAS
+    data = {"name": "Com Intern", "email": "com@x.test", "phone": "9876500126", "college": "SP College", "role": COMMERCE, "accept_terms": "1",
+            "timeline_months": "4", "password": "Intern1234", "resume": (io.BytesIO(PDF), "cv.pdf")}
+    r = client.post("/api/applications", data=data, content_type="multipart/form-data")
+    assert r.status_code == 201 and r.json["token"] and r.json["user"]["role"] == "applicant"
+    me = {"Authorization": "Bearer " + r.json["token"]}
+    assert client.get("/api/applicant/me/program").status_code == 401            # needs the login
+    p = client.get("/api/applicant/me/program", headers=me).json
+    assert p["enabled"] and p["track"] == "commerce" and p["test"]["can_start"]
+    # applicants cannot open student or admin areas
+    assert client.get("/api/student/dashboard", headers=me).status_code == 403
+    assert client.get("/api/staff/internship", headers=me).status_code == 403
+    # the test uses COMMERCE questions only, balanced by topic
+    client.post("/api/applicant/me/mcq/start", headers=me)
+    ids = db.one("select question_ids from mcq_attempts where application_id=(select id from applications where lower(email)='com@x.test')")["question_ids"]
+    rows = db.q("select topic, track, count(*) n from mcq_questions where id = any(%s) group by topic, track", (ids,))
+    assert {r_["track"] for r_ in rows} == {"commerce"} and {r_["topic"]: r_["n"] for r_ in rows} == COMMERCE_QUOTAS
+    # pass -> offer next day -> start -> work link (commerce accepts Drive/Docs links, not random sites)
+    d = client.get("/api/applicant/me/program", headers=me).json
+    n = 0
+    res = None
+    while True:
+        cur = client.post("/api/applicant/me/mcq/start", headers=me).json if n == 0 else res
+        if cur.get("finished"):
+            break
+        good = correct_for(cur["question"]["id"])
+        ans = good if n < 25 else next(k for k in "abcd" if k != good)
+        res = client.post("/api/applicant/me/mcq/answer", headers=me, json={"question_id": cur["question"]["id"], "answer": ans}).json
+        n += 1
+        if res.get("finished"):
+            break
+    assert res["passed"] and res["score"] == 25
+    db.run("update applications set offer_due_at = now() - interval '1 minute' where lower(email)='com@x.test'")
+    p = client.get("/api/applicant/me/program", headers=me).json
+    assert p["stage"] == "offer_sent" and p["offer"]["role"] == COMMERCE and p["offer"]["months"] == 4 and "letter" in p["offer"]
+    assert client.post("/api/applicant/me/internship/start", headers=me).status_code == 200
+    assert client.post("/api/applicant/me/internship/submit", headers=me, json={"github_url": "https://evil.example/x"}).status_code == 400
+    assert client.post("/api/applicant/me/internship/submit", headers=me, json={"github_url": "https://docs.google.com/document/d/abc"}).status_code == 200
+
+
+def test_existing_email_needs_its_password(client):
+    apply(client, "dup@x.test", SWE, "1")
+    data = {"name": "Dup", "email": "dup@x.test", "phone": "9876500127", "college": "X", "role": COMMERCE, "accept_terms": "1", "timeline_months": "1",
+            "password": "Wrong1234x", "resume": (io.BytesIO(PDF), "cv.pdf")}
+    assert client.post("/api/applications", data=data, content_type="multipart/form-data").status_code == 409

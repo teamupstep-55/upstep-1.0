@@ -30,10 +30,11 @@ export function AuthProvider({ children }) {
     return d.user
   }
   const refresh = async () => { const d = await api('/auth/me'); setUser(d.user) }
+  const adopt = (token, u) => { tokenStore.set(token); setUser(u) }       // sign in with a token we were just given (after applying)
 
   return (
     <SiteCtx.Provider value={site}>
-      <Ctx.Provider value={{ user, ready, login, logout, refresh }}>{children}</Ctx.Provider>
+      <Ctx.Provider value={{ user, ready, login, logout, refresh, adopt }}>{children}</Ctx.Provider>
     </SiteCtx.Provider>
   )
 }

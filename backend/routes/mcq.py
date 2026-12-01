@@ -1,6 +1,6 @@
-"""Software-engineer internship journey on the applicant's private dashboard link (/status/<token>):
+"""Internship journey on the applicant's dashboard (login at /me, or the private link /status/<token> from older emails):
 
-  apply -> MCQ test (30 questions, 30 s each, pass at 21, 3 attempts, then a 2-day wait)
+  apply (creates the login) -> MCQ test for their field (CS or Commerce) (30 questions, 30 s each, pass at 21, 3 attempts, then a 2-day wait)
         -> offer letter the next day -> start internship -> repo for THEIR timeline only -> submit their GitHub link.
 
 The clock is kept by the server: a question that is not answered within 30 s (+2 s for network lag) counts as unanswered, even if the
@@ -9,19 +9,19 @@ import calendar
 import random
 import re
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 from flask import Blueprint, current_app, jsonify, request
 
-import automation
 import db
 import mailer
 import services
-from mcq_bank import QUOTAS
-from security import allow, bad
+from mcq_bank import TRACK_QUOTAS
+from security import _load_user, allow, bad
 
 bp = Blueprint("mcq", __name__, url_prefix="/api/applicant")
 
-TOTAL_QUESTIONS = sum(QUOTAS.values())      # 30
+TOTAL_QUESTIONS = 30
 SECONDS_PER_QUESTION = 30
 GRACE_SECONDS = 2
 PASS_MARK = 21
@@ -29,6 +29,21 @@ MAX_ATTEMPTS = 3
 COOLDOWN = timedelta(days=2)                # wait after the 3rd failed attempt
 OFFER_DELAY = timedelta(days=1)             # offer letter arrives the day after passing
 GITHUB_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?(?:/tree/[\w./-]+)?/?$")
+COMMERCE_HOSTS = ("github.com", "drive.google.com", "docs.google.com", "onedrive.live.com", "1drv.ms", "notion.so", "notion.site", "dropbox.com", "canva.com")
+
+
+def valid_link(track, url):
+    """CS interns submit a GitHub repo. Commerce interns submit a GitHub, Google Drive/Docs/Sheets, OneDrive, Notion, Dropbox or Canva link."""
+    if len(url) > 300 or not url.startswith("https://") or " " in url:
+        return False
+    if track == "cs":
+        return bool(GITHUB_RE.match(url))
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in COMMERCE_HOSTS)
+
+
+def dashboard_url():
+    return f"{services.site_url()}/login"
 
 
 def _now():
@@ -39,11 +54,22 @@ def _fmt(dt):
     return dt.astimezone(current_app.config["TZ"]).strftime("%d %b %Y, %I:%M %p")
 
 
-def _load(token):
+def _load(token=None):
+    """The application for this request: by private link (token) or, with no token, the signed-in applicant's own application."""
+    base = """select a.*, r.track, r.requires_test from applications a left join open_roles r on r.title=a.role_applied"""
+    if token is None:
+        u = _load_user()
+        if not u:
+            bad("Please sign in again.", 401)
+        if not allow(f"mcq-u:{u['id']}", 900, 3600):
+            bad("Too many requests. Please wait a minute.", 429)
+        a = db.one(base + " where a.applicant_user_id=%s order by a.id desc limit 1", (u["id"],))
+        if not a:
+            bad("We could not find an application for this account. Apply first.", 404)
+        return a
     if not allow(f"mcq:{(token or '-')[:12]}", 900, 3600):      # per applicant, so a whole college behind one IP is not blocked
         bad("Too many requests. Please wait a minute.", 429)
-    a = db.one("""select a.*, r.track, r.requires_test from applications a left join open_roles r on r.title=a.role_applied
-                  where a.access_token=%s""", (token or "-",))
+    a = db.one(base + " where a.access_token=%s", (token or "-",))
     if not a:
         bad("This link is not valid. Please use the link from your email.", 404)
     return a
@@ -61,13 +87,13 @@ def add_months(d, months):
 
 
 # ===================================================================== picking and serving questions
-def _pick_questions(t):
-    """30 random questions, balanced by topic (QUOTAS). Falls back to any topic if one is short."""
+def _pick_questions(t, track):
+    """30 random questions for this field, balanced by topic. Falls back to any topic of the same field if one is short."""
     ids = []
-    for topic, n in QUOTAS.items():
-        ids += [r["id"] for r in t.q("select id from mcq_questions where active and topic=%s order by random() limit %s", (topic, n))]
+    for topic, n in TRACK_QUOTAS.get(track, TRACK_QUOTAS["cs"]).items():
+        ids += [r["id"] for r in t.q("select id from mcq_questions where active and track=%s and topic=%s order by random() limit %s", (track, topic, n))]
     if len(ids) < TOTAL_QUESTIONS:
-        more = t.q("select id from mcq_questions where active and id <> all(%s) order by random() limit %s", (ids or [0], TOTAL_QUESTIONS - len(ids)))
+        more = t.q("select id from mcq_questions where active and track=%s and id <> all(%s) order by random() limit %s", (track, ids or [0], TOTAL_QUESTIONS - len(ids)))
         ids += [r["id"] for r in more]
     if len(ids) < TOTAL_QUESTIONS:
         bad("The question bank is not ready yet. Please try again later.", 503)
@@ -106,7 +132,7 @@ def _finish(t, a, att):
     used = a["mcq_attempts_used"]
     result = {"finished": True, "score": score, "total": len(att["question_ids"]), "pass_mark": PASS_MARK, "passed": passed,
               "attempt_no": att["attempt_no"]}
-    co, link = services.company(), automation.status_link(a["id"])
+    co, link = services.company(), dashboard_url()
     if passed:
         due = _now() + OFFER_DELAY
         t.run("""update applications set mcq_stage='passed', offer_due_at=%s, mcq_retry_after=null, pipeline='test_taken', status='test_taken',
@@ -150,7 +176,7 @@ def release_offer(a):
     co = services.company()
     _send((a["email"], f"Your internship offer letter – {co}",
            f"Hi {a['name']},\n\nCongratulations again! Your offer letter for the {got['timeline_months']}-month {a['role_applied']} internship is ready on your dashboard.\n"
-           f"Open it, accept it and start your internship here: {automation.status_link(a['id'])}\n\n– {co}"))
+           f"Sign in to open it, accept it and start your internship: {dashboard_url()}\n\n– {co}"))
     services.log_auto("offer_letter", f"Offer letter released to {a['name']} ({got['timeline_months']} months)", "application", a["id"])
     return got
 
@@ -189,7 +215,11 @@ def _program(a):
     if stage in ("offer_sent", "working", "submitted"):
         start = a["internship_started_at"]
         out["offer"] = {"ref": f"OFR-{a['id']:05d}", "name": a["name"], "role": a["role_applied"], "months": a["timeline_months"],
-                        "issued_at": a["offer_sent_at"], "company": services.company(), "college": a["college"]}
+                        "issued_at": a["offer_sent_at"], "college": a["college"], "email": a["email"], "phone": a["phone"],
+                        "letter": {"company": services.company(), "tagline": services.setting("tagline"), "email": services.setting("contact_email"),
+                                   "address": services.setting("company_address"), "phone": services.setting("company_phone"),
+                                   "signatory": services.setting("signatory_name") or services.company(),
+                                   "signatory_title": services.setting("signatory_title") or "Programme Manager"}}
         if start:
             out["internship"] = {"started_at": start, "complete_by": add_months(start, a["timeline_months"])}
     if stage in ("working", "submitted"):
@@ -200,12 +230,14 @@ def _program(a):
 
 
 @bp.get("/<token>/program")
+@bp.get("/me/program", defaults={"token": None})
 def program(token):
     return jsonify(_program(_load(token)))
 
 
 # ===================================================================== the test
 @bp.post("/<token>/mcq/start")
+@bp.post("/me/mcq/start", defaults={"token": None})
 def start(token):
     a = _load(token)
     if not a["requires_test"]:
@@ -225,7 +257,7 @@ def start(token):
                 used = 0                                         # the 2-day wait is over: a fresh set of 3 attempts
             if used >= MAX_ATTEMPTS:
                 bad("You have used all your attempts.", 409)
-            ids = _pick_questions(t)
+            ids = _pick_questions(t, a["track"] or "cs")
             att = t.one("insert into mcq_attempts (application_id, attempt_no, question_ids, question_shown_at) values (%s,%s,%s,%s) returning *", (a["id"], used + 1, ids, _now()))
             t.run("update applications set mcq_attempts_used=%s, mcq_retry_after=null, mcq_stage='test_open' where id=%s", (used + 1, a["id"]))
             a["mcq_attempts_used"] = used + 1
@@ -239,6 +271,7 @@ def start(token):
 
 
 @bp.post("/<token>/mcq/answer")
+@bp.post("/me/mcq/answer", defaults={"token": None})
 def answer(token):
     a = _load(token)
     body = request.get_json(silent=True) or {}
@@ -270,6 +303,7 @@ def answer(token):
 
 # ===================================================================== internship: start + submit the GitHub link
 @bp.post("/<token>/internship/start")
+@bp.post("/me/internship/start", defaults={"token": None})
 def start_internship(token):
     a = _load(token)
     a = release_offer(a) | {"requires_test": a["requires_test"]}
@@ -281,13 +315,15 @@ def start_internship(token):
 
 
 @bp.post("/<token>/internship/submit")
+@bp.post("/me/internship/submit", defaults={"token": None})
 def submit_repo(token):
     a = _load(token)
     if a["mcq_stage"] not in ("working", "submitted"):
         bad("Start your internship first.", 409)
     url = str((request.get_json(silent=True) or {}).get("github_url") or "").strip()
-    if len(url) > 300 or not GITHUB_RE.match(url):
-        bad("Paste the link of your GitHub repository, for example https://github.com/your-name/your-project")
+    if not valid_link(a["track"], url):
+        bad("Paste the link of your GitHub repository, for example https://github.com/your-name/your-project" if a["track"] == "cs"
+            else "Paste a link to your work: GitHub, Google Drive / Docs / Sheets, OneDrive, Notion, Dropbox or Canva.")
     with db.tx() as t:
         t.run("""insert into repo_submissions (application_id, github_url) values (%s,%s)
                  on conflict (application_id) do update set github_url=excluded.github_url, submitted_at=now(), review_status='submitted', review_note=null""", (a["id"], url))

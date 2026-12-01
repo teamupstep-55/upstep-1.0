@@ -35,8 +35,10 @@ def save_repo():
         bad("Choose a track and a timeline of 1, 3, 4 or 6 months.")
     title = text(b, "title", 120, True, "Title")
     url = text(b, "github_url", 300, True, "GitHub link")
-    if not url.startswith("https://github.com/"):
+    if track == "cs" and not url.startswith("https://github.com/"):
         bad("The repo link must start with https://github.com/")
+    if not url.startswith("https://"):
+        bad("The link must start with https://")
     db.run("""insert into internship_repos (track, timeline_months, title, github_url, instructions, active) values (%s,%s,%s,%s,%s,%s)
               on conflict (track, timeline_months) do update set title=excluded.title, github_url=excluded.github_url,
               instructions=excluded.instructions, active=excluded.active""",

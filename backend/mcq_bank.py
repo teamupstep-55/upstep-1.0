@@ -1,4 +1,4 @@
-"""Question bank for the software-engineer internship test: basic questions across frontend, backend, database, AI and Git.
+"""Question banks for the internship tests. CS (software engineer): frontend, backend, database, AI and Git. Commerce: accounting, economics, business, finance, tax, marketing, Excel/Tally, communication.
 Each row: (topic, question, RIGHT answer, wrong 1, wrong 2, wrong 3). Letters are shuffled when seeded, so 'a' is not always right.
 Every test draws 30 questions at random, balanced by QUOTAS. The bank has ~2.5x more questions than a test uses, so retries differ.
 Add more any time with `flask seed-mcq` after editing this file (existing questions are never duplicated)."""
@@ -110,14 +110,99 @@ BANK = [
 ]
 
 
-def rows_for_insert():
-    """(topic, question, a, b, c, d, correct_letter). The right answer cycles through a, b, c, d so every letter is right equally often."""
+COMMERCE_QUOTAS = {  # 30 per test
+    "accounting": 6, "economics": 4, "business": 4, "finance": 4, "tax": 3, "marketing": 3, "excel_tally": 3, "communication": 3,
+}
+TRACK_QUOTAS = {"cs": QUOTAS, "commerce": COMMERCE_QUOTAS}
+
+COMMERCE_BANK = [
+    # ---------------------------------------------------------------- Accounting
+    ("accounting", "What is the accounting equation?", "Assets = Liabilities + Equity", "Assets = Liabilities - Equity", "Assets + Liabilities = Equity", "Equity = Assets + Liabilities"),
+    ("accounting", "Which of these is a current asset?", "Cash", "Building", "Machinery", "Furniture"),
+    ("accounting", "In double-entry bookkeeping, every transaction affects:", "At least two accounts", "Only one account", "Only the cash account", "Only asset accounts"),
+    ("accounting", "Money received is recorded on which side of the cash account?", "Debit", "Credit", "Both sides", "Neither side"),
+    ("accounting", "Which of these is a liability?", "Creditors (accounts payable)", "Debtors", "Closing stock", "Cash in hand"),
+    ("accounting", "Depreciation means:", "A fall in the value of a fixed asset due to use or time", "A rise in the value of an asset", "A cash payment to a supplier", "A tax paid to the government"),
+    ("accounting", "The balance sheet shows:", "Assets, liabilities and capital on a particular date", "Profit for the year only", "Only cash received", "Only sales and purchases"),
+    ("accounting", "The profit and loss account shows:", "Income and expenses for a period", "Assets and liabilities on a date", "Only the bank balance", "Only the owner's capital"),
+    ("accounting", "The journal is also called the:", "Book of original entry", "Final account", "Bank statement", "Trial balance"),
+    ("accounting", "A trial balance is prepared to check that:", "Total debits equal total credits", "Profit is correct", "Tax is paid", "Stock is complete"),
+    ("accounting", "Which of these is a revenue expense?", "Rent paid", "Purchase of machinery", "Purchase of land", "Construction of a building"),
+    ("accounting", "Capital in accounting means:", "The amount invested by the owner in the business", "The amount owed to the bank", "The profit of the year", "The cost of goods sold"),
+    ("accounting", "Gross profit is calculated as:", "Net sales minus cost of goods sold", "Net sales plus cost of goods sold", "Net sales minus all expenses", "Net profit plus tax"),
+    ("accounting", "A bank reconciliation statement compares:", "The cash book balance with the passbook balance", "Sales with purchases", "Assets with capital", "Profit with tax"),
+    # ---------------------------------------------------------------- Economics
+    ("economics", "According to the law of demand, when the price rises, the quantity demanded usually:", "Falls", "Rises", "Stays the same", "Doubles"),
+    ("economics", "GDP stands for:", "Gross Domestic Product", "General Domestic Price", "Gross Dividend Payment", "Government Debt Plan"),
+    ("economics", "Inflation means:", "A general rise in prices over time", "A fall in all prices", "A rise in exports only", "A fall in population"),
+    ("economics", "Microeconomics mainly studies:", "Individual households and firms", "The whole economy only", "Only the government budget", "Only international trade"),
+    ("economics", "Opportunity cost is:", "The value of the next best alternative given up", "The money spent on a product", "The profit earned", "The tax paid"),
+    ("economics", "Which institution is India's central bank?", "Reserve Bank of India", "State Bank of India", "SEBI", "NABARD"),
+    ("economics", "A normal demand curve slopes:", "Downward from left to right", "Upward from left to right", "Horizontally", "Vertically"),
+    ("economics", "Scarcity means:", "Resources are limited but wants are unlimited", "There is too much of everything", "Prices never change", "Only the rich can buy"),
+    ("economics", "A market with only one seller is called a:", "Monopoly", "Oligopoly", "Perfect competition", "Duopoly"),
+    ("economics", "Fiscal policy is mainly carried out through:", "Government taxes and spending", "Interest rates set by banks", "Stock market rules", "Exchange of currency notes"),
+    # ---------------------------------------------------------------- Business studies / management
+    ("business", "Which of these is a core function of management?", "Planning", "Typing", "Billing", "Shipping"),
+    ("business", "SWOT analysis stands for:", "Strengths, Weaknesses, Opportunities, Threats", "Sales, Work, Orders, Targets", "Stocks, Wages, Overheads, Taxes", "Systems, Workflows, Operations, Teams"),
+    ("business", "A sole proprietorship is owned by:", "One person", "Two to twenty people", "The government", "Shareholders"),
+    ("business", "Shareholders of a company are its:", "Owners", "Customers only", "Suppliers", "Auditors"),
+    ("business", "Limited liability means an owner's loss is limited to:", "The amount they invested in the company", "Nothing at all", "Their entire personal property", "Twice their investment"),
+    ("business", "Which form of business needs at least two members?", "Partnership", "Sole proprietorship", "One Person Company", "Hindu Undivided Family business"),
+    ("business", "A mission statement describes:", "Why the organisation exists and what it does", "Last year's profit", "The list of employees", "The office address"),
+    ("business", "MVP in startups stands for:", "Minimum Viable Product", "Maximum Value Price", "Most Valuable Partner", "Main Vendor Plan"),
+    ("business", "Delegation means:", "Giving work and authority to someone else", "Doing all work yourself", "Firing an employee", "Closing a department"),
+    # ---------------------------------------------------------------- Finance and banking
+    ("finance", "KYC stands for:", "Know Your Customer", "Keep Your Cash", "Key Yearly Check", "Know Your Company"),
+    ("finance", "UPI stands for:", "Unified Payments Interface", "United Payment Index", "Universal Price Invoice", "User Payment Identity"),
+    ("finance", "A cheque is:", "A written order to a bank to pay a stated sum", "A type of loan", "A share certificate", "A tax receipt"),
+    ("finance", "Simple interest is calculated as:", "(Principal x Rate x Time) / 100", "Principal + Rate + Time", "Principal / Rate", "(Rate x Time) / Principal"),
+    ("finance", "An IFSC code identifies:", "A bank branch", "A person's PAN", "A company's GST number", "A credit card"),
+    ("finance", "Interest on a savings account is paid by:", "The bank to the depositor", "The depositor to the bank", "The government to the bank", "The RBI to the depositor"),
+    ("finance", "An equity share represents:", "Ownership in a company", "A loan to a company", "A bank deposit", "A tax refund"),
+    ("finance", "SIP in mutual funds stands for:", "Systematic Investment Plan", "Simple Interest Payment", "Share Index Price", "Secure Income Policy"),
+    ("finance", "Which body regulates the securities (stock) market in India?", "SEBI", "IRDAI", "TRAI", "FSSAI"),
+    # ---------------------------------------------------------------- Tax and GST
+    ("tax", "GST stands for:", "Goods and Services Tax", "General Sales Tax", "Government Service Transfer", "Goods and Stock Trade"),
+    ("tax", "GST is a:", "Indirect tax", "Direct tax", "Wealth tax", "Property fine"),
+    ("tax", "Income tax is a:", "Direct tax", "Indirect tax", "Sales tax", "Customs duty"),
+    ("tax", "A PAN card is issued by the:", "Income Tax Department", "Reserve Bank of India", "Election Commission", "Ministry of Education"),
+    ("tax", "Which of these is an indirect tax?", "Customs duty", "Income tax", "Capital gains tax", "Corporate income tax"),
+    ("tax", "Input Tax Credit (ITC) lets a business:", "Reduce the GST it pays by the GST paid on its purchases", "Avoid paying any tax", "Claim income tax refund", "Get a free loan"),
+    ("tax", "TDS stands for:", "Tax Deducted at Source", "Total Duty on Sales", "Trade Deposit Scheme", "Tax Deposit Statement"),
+    # ---------------------------------------------------------------- Marketing
+    ("marketing", "The 4 Ps of marketing are:", "Product, Price, Place, Promotion", "People, Profit, Plan, Policy", "Product, Packing, Payment, Profit", "Price, Purchase, Pitch, Process"),
+    ("marketing", "A target market is:", "The group of customers a business wants to reach", "The place where goods are made", "A type of discount", "A government office"),
+    ("marketing", "Branding is:", "A name, design or identity that sets a product apart", "A kind of tax", "A bank loan", "A warehouse"),
+    ("marketing", "SEO stands for:", "Search Engine Optimization", "Sales Entry Office", "Social Engagement Order", "Secure Email Option"),
+    ("marketing", "CRM stands for:", "Customer Relationship Management", "Cost Revenue Margin", "Central Record Manager", "Credit Risk Model"),
+    ("marketing", "Market segmentation means:", "Dividing a market into groups of similar customers", "Closing a market", "Selling only online", "Lowering all prices"),
+    ("marketing", "ROI stands for:", "Return on Investment", "Rate of Inflation", "Records of Income", "Rise of Interest"),
+    # ---------------------------------------------------------------- Excel and Tally
+    ("excel_tally", "Which Excel function adds numbers?", "SUM", "ADDALL", "PLUS", "TOTALS"),
+    ("excel_tally", "A formula in Excel starts with:", "=", "#", "@", "&"),
+    ("excel_tally", "VLOOKUP is used to:", "Find a value in the first column of a table and return a value from another column", "Add up a column", "Draw a chart", "Sort a list"),
+    ("excel_tally", "Tally Prime is mainly used for:", "Accounting, billing and inventory", "Video editing", "Writing code", "Designing posters"),
+    ("excel_tally", "Which Excel feature quickly summarises large data?", "PivotTable", "Spell check", "Word Art", "Page break"),
+    ("excel_tally", "What does =AVERAGE(2,4,6) return?", "4", "6", "12", "3"),
+    ("excel_tally", "$A$1 in Excel is a:", "Absolute reference", "Relative reference", "Text value", "Chart name"),
+    # ---------------------------------------------------------------- Communication
+    ("communication", "Which is an example of formal written communication?", "An official email to a client", "A meme to a friend", "A voice note to a cousin", "A social media story"),
+    ("communication", "Active listening means:", "Paying full attention, understanding and responding", "Waiting for your turn to talk", "Looking at your phone", "Interrupting to give advice"),
+    ("communication", "Body language is:", "Non-verbal communication", "Written communication", "A programming language", "A type of report"),
+    ("communication", "A professional email should have:", "A clear subject line", "Only emojis", "No greeting", "All capital letters"),
+    ("communication", "Teamwork means:", "Working together towards a shared goal", "Working alone", "Competing with colleagues", "Avoiding meetings"),
+    ("communication", "What is an agenda for a meeting?", "A list of topics to be discussed", "The meeting's snacks", "A seating chart", "The company's profit"),
+]
+
+def rows_for_insert(track="cs"):
+    """(track, topic, question, a, b, c, d, correct_letter). The right answer cycles through a, b, c, d so every letter is right equally often."""
     out = []
-    for i, (topic, q, right, *wrong) in enumerate(BANK):
+    for i, (topic, q, right, *wrong) in enumerate(BANK if track == "cs" else COMMERCE_BANK):
         random.Random(i).shuffle(wrong)
         pos = i % 4
         opts = wrong[:pos] + [right] + wrong[pos:]
-        out.append((topic, q, *opts, "abcd"[pos]))
+        out.append((track, topic, q, *opts, "abcd"[pos]))
     return out
 
 
@@ -125,7 +210,8 @@ def seed():
     """Insert any question that is not in the database yet. Returns how many were added."""
     import db
     n = 0
-    for r in rows_for_insert():
-        n += db.run("""insert into mcq_questions (topic, question, option_a, option_b, option_c, option_d, correct)
-                       values (%s,%s,%s,%s,%s,%s,%s) on conflict (question) do nothing""", r)
+    for track in ("cs", "commerce"):
+        for r in rows_for_insert(track):
+            n += db.run("""insert into mcq_questions (track, topic, question, option_a, option_b, option_c, option_d, correct)
+                           values (%s,%s,%s,%s,%s,%s,%s,%s) on conflict (question) do nothing""", r)
     return n
