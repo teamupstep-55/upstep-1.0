@@ -6,6 +6,11 @@ import { AuthProvider } from './auth'
 import { ToastProvider } from './components/ui'
 import './styles.css'
 import './directory.css'
+import './genz.css'
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {          // installable app + offline page (see public/sw.js)
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+}
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

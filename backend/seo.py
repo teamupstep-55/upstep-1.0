@@ -74,7 +74,7 @@ LIST_SQL = """select c.slug, c.name, c.category, c.area, f.fee_from, f.fee_to,
 @bp.get("/robots.txt")
 def robots():
     base = services.site_url()
-    return Response(f"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /app\nDisallow: /api/\nDisallow: /pay/\nDisallow: /status/\nDisallow: /manage/\n\nSitemap: {base}/sitemap.xml\n",
+    return Response(f"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /app\nDisallow: /me\nDisallow: /api/\nDisallow: /pay/\nDisallow: /status/\nDisallow: /manage/\n\nSitemap: {base}/sitemap.xml\n",
                     mimetype="text/plain", headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -169,7 +169,8 @@ def spa(path):
     full = os.path.normpath(os.path.join(root, path))
     if path and full.startswith(os.path.normpath(root) + os.sep) and os.path.isfile(full):
         resp = send_from_directory(root, path)
-        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable" if path.startswith("assets/") else "public, max-age=3600"
+        resp.headers["Cache-Control"] = ("no-cache" if path in ("sw.js", "offline.html", "manifest.json")      # the service worker must always be re-checked
+                                         else "public, max-age=31536000, immutable" if path.startswith("assets/") else "public, max-age=3600")
         return resp
     page = render_for("/" + path.rstrip("/") if path else "/")
     if page is not None:

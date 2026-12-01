@@ -619,8 +619,8 @@ alter table open_roles add constraint open_roles_track_check check (track in ('c
 
 insert into open_roles (title, track, requires_test) values ('Software Engineer Intern', 'cs', true)
   on conflict (title) do update set track='cs', requires_test=true, active=true;
-insert into open_roles (title, track, requires_test) values ('Commerce Intern', 'commerce', false)
-  on conflict (title) do update set track='commerce', requires_test=false, active=true;
+insert into open_roles (title, track, requires_test) values ('Commerce Intern', 'commerce', true)
+  on conflict (title) do update set track='commerce', requires_test=true, active=true;
 
 -- 2. What the applicant chose + where they are in the MCQ / offer / internship journey.
 alter table applications add column if not exists timeline_months int;
@@ -696,3 +696,21 @@ alter table mcq_attempts enable row level security;
 alter table mcq_answers enable row level security;
 alter table internship_repos enable row level security;
 alter table repo_submissions enable row level security;
+
+-- ===== Applicant login + commerce bank (same as migration_intern_login.sql) =====
+-- Migration (part 2): applicant login accounts + a separate Commerce question bank. Run AFTER migration_intern_test.sql. Safe to re-run.
+
+-- 1. Applicants get a real account (role 'applicant'): email + password, dashboard at /me. They cannot see any student/admin data.
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check check (role in ('admin','mentor','student','member','applicant'));
+alter table applications add column if not exists applicant_user_id bigint references users(id) on delete set null;
+create index if not exists applications_applicant on applications (applicant_user_id);
+
+-- 2. Questions belong to a track. Existing questions are the CS ones.
+alter table mcq_questions add column if not exists track text not null default 'cs';
+alter table mcq_questions drop constraint if exists mcq_questions_track_check;
+alter table mcq_questions add constraint mcq_questions_track_check check (track in ('cs','commerce'));
+create index if not exists mcq_questions_track_topic on mcq_questions (track, topic) where active;
+
+-- 3. Commerce has its own test now.
+update open_roles set requires_test=true where track='commerce';

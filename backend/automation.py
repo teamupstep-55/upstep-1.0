@@ -407,7 +407,10 @@ JOBS = [
 def run_all(force=False):
     """Run every job once. Returns {job: result}. A failing job never stops the others. Only one runner at a time (Postgres advisory lock)."""
     if not automation_on() and not force:
-        return {"skipped": "Automation is switched off in Settings."}
+        try:                                            # offer letters are promised for the next day, so they go out even if other automations are off
+            return {"skipped": "Automation is switched off in Settings.", "offer_letters": job_offer_letters()}
+        except Exception:                               # noqa: BLE001
+            return {"skipped": "Automation is switched off in Settings."}
     out = {}
     with db._pool.connection() as lock:
         if not lock.execute("select pg_try_advisory_lock(7241001) as ok").fetchone()["ok"]:

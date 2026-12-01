@@ -26,7 +26,7 @@ function RepoForm({ onSaved }) {
         <Field label="Timeline"><select className="input" value={f.timeline_months} onChange={set('timeline_months')}>{[1, 3, 4, 6].map((m) => <option key={m} value={m}>{m} month{m > 1 ? 's' : ''}</option>)}</select></Field>
       </div>
       <Field label="Project title"><input className="input" value={f.title} onChange={set('title')} required maxLength={120} /></Field>
-      <Field label="GitHub repo link" hint="Starts with https://github.com/. Use a template repo or a repo the interns can fork."><input className="input" type="url" value={f.github_url} onChange={set('github_url')} required maxLength={300} /></Field>
+      <Field label={f.track === 'cs' ? 'GitHub repo link' : 'Task link'} hint={f.track === 'cs' ? 'Starts with https://github.com/. Use a template repo or a repo the interns can fork.' : 'A Google Drive / Docs / Sheets, Notion or GitHub link with the task.'}><input className="input" type="url" value={f.github_url} onChange={set('github_url')} required maxLength={300} /></Field>
       <Field label="Instructions for the intern"><textarea className="input" rows={5} value={f.instructions} onChange={set('instructions')} maxLength={4000} /></Field>
       <button className="btn gold" disabled={busy}>Save repo</button>
     </form>

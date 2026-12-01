@@ -875,7 +875,7 @@ def standups():
     return jsonify(day=day, standups=rows)
 
 
-SETTING_KEYS = ("company_name", "tagline", "contact_email")
+SETTING_KEYS = ("company_name", "tagline", "contact_email", "company_address", "company_phone", "signatory_name", "signatory_title")
 
 
 @bp.get("/settings")

@@ -99,7 +99,7 @@ export default function Status() {
               <>
                 <h1 style={{ fontSize: '2rem' }}>Hi {a.name.split(' ')[0]}, here is your application</h1>
                 <p className="muted">{a.role_applied}</p>
-                {pg.loading && !pg.data ? <Loading /> : program ? <Program token={token} data={program} reload={pg.reload} /> : (<>
+                {pg.loading && !pg.data ? <Loading /> : program ? <Program base={`/applicant/${token}`} data={program} reload={pg.reload} /> : (<>
                 {!rejected && <div className="stagebar" aria-label="Progress">{STAGES.map((s, i) => <span key={s} className={i < idx ? 'done' : i === idx ? 'now' : ''}>{s}</span>)}</div>}
 
                 {rejected && <div className="notice">Thank you for applying. We are not moving forward this time. We appreciate your effort and encourage you to apply again.</div>}
