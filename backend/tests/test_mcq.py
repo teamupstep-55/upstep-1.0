@@ -1,11 +1,11 @@
-"""Software-engineer internship journey: MCQ test (30 q, 30 s, pass 21, 3 attempts, 2-day wait), offer letter, repo per timeline, GitHub link.
+"""Internship journey: MCQ test (30 q, 30 s, pass 21, 3 attempts, 2-day wait), offer letter, training weeks, repo per timeline, GitHub link, certificate.
 Run like the other tests:  TEST_DATABASE_URL=postgresql://user:pass@localhost/dbname python -m pytest -q tests/test_mcq.py   (the database is wiped!)"""
 import io
 from datetime import timedelta
 
 import pytest
 
-from test_v2 import PDF, app, client, login  # noqa: F401  (reuse the fixtures)
+from test_v2 import PDF, admin, app, client, login  # noqa: F401  (reuse the fixtures)
 
 SWE, COMMERCE = "Software Engineer Intern", "Commerce Intern"
 
@@ -59,7 +59,14 @@ def test_roles_and_apply_rules(client):
     assert r.status_code == 400
 
 
-def test_pass_flow_offer_repo_submit(client):
+def finish_training(client, tok, weeks):
+    for n in range(1, weeks + 1):
+        r = client.post(f"/api/applicant/{tok}/training/complete", json={"week": n})
+        assert r.status_code == 200, r.json
+    return r.json
+
+
+def test_pass_flow_offer_repo_submit(client, admin):
     import db
     tok = apply(client, "pass@x.test", SWE, "3")
     p = client.get(f"/api/applicant/{tok}/program").json
@@ -76,11 +83,35 @@ def test_pass_flow_offer_repo_submit(client):
     db.run("insert into internship_repos (track,timeline_months,title,github_url) values ('cs',1,'One month','https://github.com/o/one'),('cs',3,'Three months','https://github.com/o/three')")
     assert client.post(f"/api/applicant/{tok}/internship/start").status_code == 200
     p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["stage"] == "working" and p["repo"]["title"] == "Three months"   # only THEIR timeline
+    assert p["stage"] == "training" and "repo" not in p                         # accepting starts TRAINING, the project is still locked
+    assert p["training"]["total"] == 4 and p["training"]["done"] == 0 and p["training"]["weeks"][0]["state"] == "open" and p["training"]["weeks"][1]["state"] == "locked"
+    assert client.post(f"/api/applicant/{tok}/internship/submit", json={"github_url": "https://github.com/me/proj"}).status_code == 409
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 2}).status_code == 409   # weeks go in order
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 1}).status_code == 200
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 1}).status_code == 409   # not twice
+    assert client.get(f"/api/applicant/{tok}/program").json["stage"] == "training"
+    for n in (2, 3):
+        assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": n}).json["unlocked"] is False
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 4}).json["unlocked"] is True
+    p = client.get(f"/api/applicant/{tok}/program").json
+    assert p["stage"] == "working" and p["repo"]["title"] == "Three months"   # real-time project, only THEIR timeline
     assert client.post(f"/api/applicant/{tok}/internship/submit", json={"github_url": "http://evil.example/x"}).status_code == 400
     assert client.post(f"/api/applicant/{tok}/internship/submit", json={"github_url": "https://github.com/me/proj"}).status_code == 200
     p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["stage"] == "submitted" and p["submission"]["github_url"] == "https://github.com/me/proj"
+    assert p["stage"] == "submitted" and p["submission"]["github_url"] == "https://github.com/me/proj" and "certificate" not in p
+    # admin asks for changes -> back to working; resubmit; approve -> completed + certificate
+    sid = db.one("select id from repo_submissions where application_id=(select id from applications where access_token=%s)", (tok,))["id"]
+    assert client.post(f"/api/staff/internship/submissions/{sid}/review", headers=admin, json={"status": "changes_requested", "note": "Add a README"}).status_code == 200
+    assert client.get(f"/api/applicant/{tok}/program").json["stage"] == "working"
+    assert client.post(f"/api/applicant/{tok}/internship/submit", json={"github_url": "https://github.com/me/proj2"}).status_code == 200
+    r = client.post(f"/api/staff/internship/submissions/{sid}/review", headers=admin, json={"status": "approved"})
+    assert r.status_code == 200 and r.json["cert_no"]
+    p = client.get(f"/api/applicant/{tok}/program").json
+    assert p["stage"] == "completed" and p["certificate"]["cert_no"] == r.json["cert_no"]
+    assert client.post(f"/api/applicant/{tok}/internship/submit", json={"github_url": "https://github.com/me/proj3"}).status_code == 409
+    v = client.get(f"/api/certificates/{r.json['cert_no']}").json                # public verification, name and programme only
+    assert v["valid"] and v["kind"] == "intern" and v["holder"] == "Test Intern" and "email" not in v
+    assert client.get(f"/api/certificates/{r.json['cert_no']}/qr.svg").status_code == 200
 
 
 def test_three_attempts_then_two_day_wait(client):
@@ -163,6 +194,10 @@ def test_login_dashboard_and_commerce_test(client):
     p = client.get("/api/applicant/me/program", headers=me).json
     assert p["stage"] == "offer_sent" and p["offer"]["role"] == COMMERCE and p["offer"]["months"] == 4 and "letter" in p["offer"]
     assert client.post("/api/applicant/me/internship/start", headers=me).status_code == 200
+    p = client.get("/api/applicant/me/program", headers=me).json
+    assert p["stage"] == "training" and p["training"]["total"] == 4
+    for n in range(1, 5):                                                      # training first, then the project opens
+        assert client.post("/api/applicant/me/training/complete", headers=me, json={"week": n}).status_code == 200
     assert client.post("/api/applicant/me/internship/submit", headers=me, json={"github_url": "https://evil.example/x"}).status_code == 400
     assert client.post("/api/applicant/me/internship/submit", headers=me, json={"github_url": "https://docs.google.com/document/d/abc"}).status_code == 200
 
@@ -172,3 +207,16 @@ def test_existing_email_needs_its_password(client):
     data = {"name": "Dup", "email": "dup@x.test", "phone": "9876500127", "college": "X", "role": COMMERCE, "accept_terms": "1", "timeline_months": "1",
             "password": "Wrong1234x", "resume": (io.BytesIO(PDF), "cv.pdf")}
     assert client.post("/api/applications", data=data, content_type="multipart/form-data").status_code == 409
+
+
+def test_one_month_has_two_training_weeks(client):
+    import db
+    tok = apply(client, "short@x.test", SWE, "1")
+    run_attempt(client, tok, right=30)
+    db.run("update applications set offer_due_at = now() - interval '1 minute' where access_token=%s", (tok,))
+    assert client.get(f"/api/applicant/{tok}/program").json["stage"] == "offer_sent"
+    assert client.post(f"/api/applicant/{tok}/internship/start").status_code == 200
+    assert client.get(f"/api/applicant/{tok}/program").json["training"]["total"] == 2
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 1}).json["unlocked"] is False
+    assert client.post(f"/api/applicant/{tok}/training/complete", json={"week": 2}).json["unlocked"] is True
+    assert client.get(f"/api/applicant/{tok}/program").json["stage"] == "working"

@@ -3,6 +3,8 @@ import { useAuth, useSite } from './auth'
 import { Brand } from './components/Brand'
 import { AppDock } from './components/Dock'
 import Home from './pages/public/Home'
+import PathPage from './pages/public/PathPage'
+import Help from './pages/public/Help'
 import Apply from './pages/public/Apply'
 import Login from './pages/public/Login'
 import ChangePassword from './pages/public/ChangePassword'
@@ -127,6 +129,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/path" element={<PathPage />} />
+      <Route path="/help" element={<Help />} />
       <Route path="/apply" element={<Apply />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />

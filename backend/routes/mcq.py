@@ -1,7 +1,10 @@
 """Internship journey on the applicant's dashboard (login at /me, or the private link /status/<token> from older emails):
 
-  apply (creates the login) -> MCQ test for their field (CS or Commerce) (30 questions, 30 s each, pass at 21, 3 attempts, then a 2-day wait)
-        -> offer letter the next day -> start internship -> repo for THEIR timeline only -> submit their GitHub link.
+  apply (creates the login) -> online test for their field (CS or Commerce) (30 questions, 30 s each, pass at 21, 3 attempts, then a 2-day wait)
+        -> qualification result -> offer letter the next day -> accept = TRAINING (weeks unlock in order)
+        -> last week done = REAL-TIME PROJECT (repo for THEIR timeline only) -> submit the link -> admin approves -> COMPLETION CERTIFICATE.
+
+  mcq_stage: test_open | cooldown | passed | offer_sent | training | working | submitted | completed
 
 The clock is kept by the server: a question that is not answered within 30 s (+2 s for network lag) counts as unanswered, even if the
 tab is closed or the browser is tampered with. Correct answers are never sent to the browser."""
@@ -40,6 +43,23 @@ def valid_link(track, url):
         return bool(GITHUB_RE.match(url))
     host = (urlparse(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in COMMERCE_HOSTS)
+
+
+# Training: weeks unlock one after another. A 1-month internship has the first 2 weeks, every other timeline has all 4.
+TRAINING = [
+    {"title": "Tools and basics", "text": "Set up your tools, learn the basics and meet your team.",
+     "items": ["Set up Git, GitHub and your editor", "Learn the basics for your field", "Meet your mentor and your team"]},
+    {"title": "Core skills", "text": "Daily tasks go deeper, with written mentor feedback.",
+     "items": ["Do the daily practice tasks", "Read your mentor's feedback", "Build a small practice project"]},
+    {"title": "Team practice", "text": "Work in a small group with the same chat and task flow real teams use.",
+     "items": ["Join your team's chat and stand-up", "Split a task and finish it together", "Show a short demo"]},
+    {"title": "Interviews and resume", "text": "Mock interviews, resume sessions and your move to the real project.",
+     "items": ["Take a mock interview", "Fix your resume with feedback", "Read your project brief"]},
+]
+
+
+def training_weeks(months):
+    return TRAINING[:2] if months == 1 else TRAINING
 
 
 def dashboard_url():
@@ -212,7 +232,7 @@ def _program(a):
                     "history": history}}
     if stage == "passed":
         out["offer_due_at"] = a["offer_due_at"]
-    if stage in ("offer_sent", "working", "submitted"):
+    if stage in ("offer_sent", "training", "working", "submitted", "completed"):
         start = a["internship_started_at"]
         out["offer"] = {"ref": f"OFR-{a['id']:05d}", "name": a["name"], "role": a["role_applied"], "months": a["timeline_months"],
                         "issued_at": a["offer_sent_at"], "college": a["college"], "email": a["email"], "phone": a["phone"],
@@ -222,10 +242,20 @@ def _program(a):
                                    "signatory_title": services.setting("signatory_title") or "Programme Manager"}}
         if start:
             out["internship"] = {"started_at": start, "complete_by": add_months(start, a["timeline_months"])}
-    if stage in ("working", "submitted"):
+    if stage in ("training", "working", "submitted", "completed"):
+        weeks = training_weeks(a["timeline_months"])
+        done = {r["week_no"]: r["done_at"] for r in db.q("select week_no, done_at from training_progress where application_id=%s", (a["id"],))}
+        out["training"] = {"total": len(weeks), "done": len(done), "started_at": a["training_started_at"], "finished_at": a["training_done_at"],
+                           "weeks": [{"n": i, "title": w["title"], "text": w["text"], "items": w["items"], "done_at": done.get(i),
+                                      "state": "done" if i in done else ("open" if stage == "training" and i == len(done) + 1 else "locked")}
+                                     for i, w in enumerate(weeks, 1)]}
+    if stage in ("working", "submitted", "completed"):
         repo = db.one("select title, github_url, instructions from internship_repos where track=%s and timeline_months=%s and active", (a["track"], a["timeline_months"]))
         out["repo"] = repo                                   # ONLY the repo for this person's own timeline
         out["submission"] = db.one("select github_url, submitted_at, review_status, review_note from repo_submissions where application_id=%s", (a["id"],))
+    if stage == "completed":
+        out["certificate"] = db.one("select cert_no, issued_at, revoked_at from intern_certificates where application_id=%s", (a["id"],))
+        out["completed_at"] = a["completed_at"]
     return out
 
 
@@ -309,15 +339,51 @@ def start_internship(token):
     a = release_offer(a) | {"requires_test": a["requires_test"]}
     if a["mcq_stage"] != "offer_sent":
         bad("Your offer letter is not available yet." if a["mcq_stage"] == "passed" else "You cannot start the internship yet.", 409)
-    db.run("update applications set mcq_stage='working', internship_started_at=now() where id=%s and mcq_stage='offer_sent'", (a["id"],))
-    services.log_auto("internship_start", f"{a['name']} accepted the offer and started ({a['timeline_months']} months)", "application", a["id"])
+    db.run("update applications set mcq_stage='training', internship_started_at=now(), training_started_at=now() where id=%s and mcq_stage='offer_sent'", (a["id"],))
+    services.log_auto("internship_start", f"{a['name']} accepted the offer and started training ({a['timeline_months']} months)", "application", a["id"])
     return jsonify(ok=True)
+
+
+@bp.post("/<token>/training/complete")
+@bp.post("/me/training/complete", defaults={"token": None})
+def complete_week(token):
+    """Mark the next training week as done. Weeks go in order; finishing the last one unlocks the real-time project."""
+    a = _load(token)
+    try:
+        n = int((request.get_json(silent=True) or {}).get("week"))
+    except (TypeError, ValueError):
+        bad("Choose a week.")
+    unlocked = False
+    with db.tx() as t:
+        a = _lock(t, a["id"])
+        if a["mcq_stage"] != "training":
+            bad("Training is not open for you right now.", 409)
+        total = len(training_weeks(a["timeline_months"]))
+        done = t.one("select count(*) c from training_progress where application_id=%s", (a["id"],))["c"]
+        if n <= done:
+            bad("That week is already done.", 409)
+        if n != done + 1 or n > total:
+            bad("Finish the weeks in order.", 409)
+        t.run("insert into training_progress (application_id, week_no) values (%s,%s)", (a["id"], n))
+        if n == total:
+            t.run("update applications set mcq_stage='working', training_done_at=now() where id=%s", (a["id"],))
+            unlocked = True
+    if unlocked:
+        co = services.company()
+        _send((a["email"], f"Training complete – your project is ready – {co}",
+               f"Hi {a['name']},\n\nYou finished your training. Your real-time project is now open on your dashboard: {dashboard_url()}\n\n– {co}"))
+        services.log_auto("training_done", f"{a['name']} finished training; project unlocked", "application", a["id"])
+    return jsonify(ok=True, unlocked=unlocked)
 
 
 @bp.post("/<token>/internship/submit")
 @bp.post("/me/internship/submit", defaults={"token": None})
 def submit_repo(token):
     a = _load(token)
+    if a["mcq_stage"] == "completed":
+        bad("Your project is already approved. Congratulations!", 409)
+    if a["mcq_stage"] == "training":
+        bad("Finish your training first. The project opens after the last week.", 409)
     if a["mcq_stage"] not in ("working", "submitted"):
         bad("Start your internship first.", 409)
     url = str((request.get_json(silent=True) or {}).get("github_url") or "").strip()
@@ -330,3 +396,24 @@ def submit_repo(token):
         t.run("update applications set mcq_stage='submitted' where id=%s", (a["id"],))
     services.log_auto("repo_submitted", f"{a['name']} submitted {url}", "application", a["id"])
     return jsonify(ok=True)
+
+
+# ===================================================================== completion certificate
+def issue_certificate(a):
+    """Issue (once) the project-completion certificate for this application. Called when the admin approves the project."""
+    row = db.one("select * from intern_certificates where application_id=%s", (a["id"],))
+    if row:
+        return row
+    repo = db.one("select title from internship_repos where track=%s and timeline_months=%s", (a.get("track"), a["timeline_months"]))
+    row = db.one("""insert into intern_certificates (cert_no, application_id, holder, role, months, project_title) values (%s,%s,%s,%s,%s,%s)
+                    on conflict (application_id) do nothing returning *""",
+                 (services.new_cert_no(), a["id"], a["name"], a["role_applied"], a["timeline_months"], repo["title"] if repo else None))
+    if not row:
+        return db.one("select * from intern_certificates where application_id=%s", (a["id"],))
+    co = services.company()
+    _send((a["email"], f"Your completion certificate – {co}",
+           f"Hi {a['name']},\n\nCongratulations! Your project was approved and you completed the {a['timeline_months']}-month {a['role_applied']} internship.\n"
+           f"View and print your certificate: {services.site_url()}/certificate/{row['cert_no']}\n"
+           f"Anyone can verify it at: {services.site_url()}/verify/{row['cert_no']}\n\n– {co}"))
+    services.log_auto("certificate_issued", f"{a['name']}: completion certificate {row['cert_no']}", "application", a["id"])
+    return row

@@ -2,6 +2,8 @@
 from flask import Blueprint, jsonify, request
 
 import db
+import services
+from routes import mcq
 from security import auth, bad, text
 
 bp = Blueprint("intern_admin", __name__, url_prefix="/api/staff/internship")
@@ -11,10 +13,13 @@ bp = Blueprint("intern_admin", __name__, url_prefix="/api/staff/internship")
 @auth("admin")
 def overview():
     repos = db.q("select * from internship_repos order by track, timeline_months")
-    submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, a.name, a.email, a.role_applied, a.timeline_months
+    submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage,
+                                 (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no
                           from repo_submissions s join applications a on a.id=s.application_id order by s.submitted_at desc limit 200""")
     candidates = db.q("""select a.id, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage, a.mcq_attempts_used, a.mcq_retry_after,
-                                a.offer_due_at, a.offer_sent_at, a.internship_started_at,
+                                a.offer_due_at, a.offer_sent_at, a.internship_started_at, a.completed_at,
+                                (select count(*) from training_progress p where p.application_id=a.id) as weeks_done,
+                                (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no,
                                 (select max(score) from mcq_attempts m where m.application_id=a.id and m.finished_at is not null) as best_score,
                                 (select count(*) from repo_submissions s where s.application_id=a.id) as submitted
                          from applications a where a.mcq_stage is not null order by a.created_at desc limit 300""")
@@ -56,9 +61,24 @@ def delete_repo(rid):
 @bp.post("/submissions/<int:sid>/review")
 @auth("admin")
 def review(sid):
+    """Approve = successful completion: the intern's stage becomes 'completed' and the completion certificate is issued (once).
+    Ask for changes = the intern goes back to 'working' and can submit a new link."""
     b = request.get_json(silent=True) or {}
     status = b.get("status")
     if status not in ("approved", "changes_requested"):
         bad("Choose approved or changes requested.")
+    a = db.one("""select a.*, r.track from repo_submissions s join applications a on a.id=s.application_id
+                  left join open_roles r on r.title=a.role_applied where s.id=%s""", (sid,))
+    if not a:
+        bad("Submission not found.", 404)
+    if a["mcq_stage"] == "completed":
+        bad("This project is already approved and the certificate is issued.", 409)
     db.run("update repo_submissions set review_status=%s, review_note=%s where id=%s", (status, text(b, "note", 1000) or None, sid))
-    return jsonify(ok=True)
+    cert = None
+    if status == "approved":
+        db.run("update applications set mcq_stage='completed', completed_at=now() where id=%s", (a["id"],))
+        cert = mcq.issue_certificate(a)
+    else:
+        db.run("update applications set mcq_stage='working' where id=%s and mcq_stage='submitted'", (a["id"],))
+        services.log_auto("changes_requested", f"Changes requested for {a['name']}'s project", "application", a["id"])
+    return jsonify(ok=True, cert_no=cert["cert_no"] if cert else None)

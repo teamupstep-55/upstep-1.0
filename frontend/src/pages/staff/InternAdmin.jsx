@@ -4,7 +4,7 @@ import { fmtDate, fmtDateTime } from '../../util'
 import { Async, Badge, Empty, Err, Field, PageHead, useAction, useFetch } from '../../components/ui'
 
 const TRACKS = { cs: 'Computer Science / IT', commerce: 'Commerce' }
-const STAGE = { test_open: ['Test open', 'blue'], cooldown: ['Waiting 2 days', 'red'], passed: ['Passed, offer due', 'gold'], offer_sent: ['Offer sent', 'gold'], working: ['Working', 'green'], submitted: ['Submitted', 'green'] }
+const STAGE = { test_open: ['Test open', 'blue'], cooldown: ['Waiting 2 days', 'red'], passed: ['Qualified, offer due', 'gold'], offer_sent: ['Offer sent', 'gold'], training: ['In training', 'blue'], working: ['On project', 'green'], submitted: ['Project submitted', 'green'], completed: ['Completed', 'green'] }
 
 function RepoForm({ onSaved }) {
   const { busy, error, run } = useAction()
@@ -39,7 +39,7 @@ export default function InternAdmin() {
   const review = async (id, status) => {
     const note = status === 'changes_requested' ? window.prompt('What should the intern change?') : ''
     if (status === 'changes_requested' && note === null) return
-    if (await run(() => api(`/staff/internship/submissions/${id}/review`, { method: 'POST', body: { status, note } }), 'Saved')) st.reload()
+    if (await run(() => api(`/staff/internship/submissions/${id}/review`, { method: 'POST', body: { status, note } }), status === 'approved' ? 'Approved. Certificate issued.' : 'Saved')) st.reload()
   }
   const del = async (id) => { if (window.confirm('Delete this repo?') && await run(() => api(`/staff/internship/repos/${id}`, { method: 'DELETE' }), 'Deleted')) st.reload() }
   return (
@@ -50,15 +50,17 @@ export default function InternAdmin() {
         {(d) => (
           <>
             <div className="box">
-              <h3>Software-engineer test candidates</h3>
+              <h3>Candidates: test → offer → training → project → certificate</h3>
               <p className="small muted">Question bank: {d.question_bank.map((t) => `${t.topic} ${t.n}`).join(' · ') || 'empty (run flask seed-mcq)'}</p>
               {!d.candidates.length ? <Empty title="No candidates yet" /> : (
-                <div className="scroll-x"><table className="tbl"><thead><tr><th>Applicant</th><th>Timeline</th><th>Stage</th><th>Attempts</th><th>Best</th><th>Offer</th></tr></thead>
+                <div className="scroll-x"><table className="tbl"><thead><tr><th>Applicant</th><th>Timeline</th><th>Stage</th><th>Attempts</th><th>Best</th><th>Offer</th><th>Training</th><th>Certificate</th></tr></thead>
                   <tbody>{d.candidates.map((c) => (
                     <tr key={c.id}><td><b>{c.name}</b><br /><span className="small muted">{c.email}</span></td><td>{c.timeline_months} mo</td>
                       <td><Badge tone={(STAGE[c.mcq_stage] || [])[1]}>{(STAGE[c.mcq_stage] || [c.mcq_stage])[0]}</Badge>{c.mcq_retry_after && <div className="small muted">retry {fmtDateTime(c.mcq_retry_after)}</div>}</td>
                       <td>{c.mcq_attempts_used}/3</td><td>{c.best_score == null ? '–' : `${c.best_score}/30`}</td>
-                      <td className="small">{c.offer_sent_at ? `sent ${fmtDate(c.offer_sent_at)}` : c.offer_due_at ? `due ${fmtDateTime(c.offer_due_at)}` : '–'}</td></tr>
+                      <td className="small">{c.offer_sent_at ? `sent ${fmtDate(c.offer_sent_at)}` : c.offer_due_at ? `due ${fmtDateTime(c.offer_due_at)}` : '–'}</td>
+                      <td className="small">{c.internship_started_at ? `${c.weeks_done} week${Number(c.weeks_done) === 1 ? '' : 's'} done` : '–'}</td>
+                      <td className="small">{c.cert_no ? <a href={`/certificate/${c.cert_no}`} target="_blank" rel="noopener noreferrer">{c.cert_no}</a> : '–'}</td></tr>
                   ))}</tbody></table></div>
               )}
             </div>
@@ -70,7 +72,7 @@ export default function InternAdmin() {
                     <tr key={s.id}><td><b>{s.name}</b><br /><span className="small muted">{s.role_applied} · {s.timeline_months} mo</span></td>
                       <td><a href={s.github_url} target="_blank" rel="noopener noreferrer">{s.github_url.replace('https://github.com/', '')}</a></td><td>{fmtDateTime(s.submitted_at)}</td>
                       <td><Badge tone={s.review_status === 'approved' ? 'green' : s.review_status === 'changes_requested' ? 'red' : 'blue'}>{s.review_status.replace('_', ' ')}</Badge>{s.review_note && <div className="small muted">{s.review_note}</div>}</td>
-                      <td><button className="btn sm gold" disabled={busy} onClick={() => review(s.id, 'approved')}>Approve</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={() => review(s.id, 'changes_requested')}>Ask for changes</button></td></tr>
+                      <td>{s.mcq_stage === 'completed' ? <span className="small">Certificate {s.cert_no}</span> : <><button className="btn sm gold" disabled={busy} onClick={() => review(s.id, 'approved')}>Approve + certificate</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={() => review(s.id, 'changes_requested')}>Ask for changes</button></>}</td></tr>
                   ))}</tbody></table></div>
               )}
             </div>

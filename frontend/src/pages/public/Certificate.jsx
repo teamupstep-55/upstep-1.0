@@ -20,8 +20,8 @@ export function VerifyCertificate() {
         {d?.valid && (
           <>
             <div className="notice info"><b>✓ Valid certificate</b></div>
-            <dl className="kv"><dt>Holder</dt><dd><b>{d.holder}</b></dd><dt>Programme</dt><dd>{d.programme}</dd><dt>Issued by</dt><dd>{d.company}</dd>
-              <dt>Grade</dt><dd>{d.grade} ({d.score}%)</dd><dt>Issued on</dt><dd>{fmtDate(d.issued_at)}</dd></dl>
+            <dl className="kv"><dt>Holder</dt><dd><b>{d.holder}</b></dd><dt>Programme</dt><dd>{d.programme}</dd>{d.project && <><dt>Project</dt><dd>{d.project}</dd></>}<dt>Issued by</dt><dd>{d.company}</dd>
+              {d.kind !== 'intern' && <><dt>Grade</dt><dd>{d.grade} ({d.score}%)</dd></>}<dt>Issued on</dt><dd>{fmtDate(d.issued_at)}</dd></dl>
           </>
         )}
         {d && d.found && !d.valid && <div className="notice warn"><b>This certificate has been revoked</b> and is no longer valid.</div>}
@@ -47,7 +47,9 @@ export function CertificatePage() {
                 <h1>Certificate of Completion</h1>
                 <p>This is to certify that</p>
                 <div className="name">{d.holder}</div>
-                <p>has successfully completed the <b>{d.programme}</b> with grade <b>{d.grade}</b> ({d.score}%).</p>
+                {d.kind === 'intern'
+                  ? <p>has successfully completed the <b>{d.programme}</b>{d.project ? <> and delivered the real-time project <b>{d.project}</b></> : null}.</p>
+                  : <p>has successfully completed the <b>{d.programme}</b> with grade <b>{d.grade}</b> ({d.score}%).</p>}
                 <div className="foot">
                   <div className="small"><div>Issued on {fmtDate(d.issued_at)}</div><div>Certificate no. <b>{d.cert_no}</b></div><div className="muted">Verify at /verify/{d.cert_no}</div></div>
                   <img className="qr" src={`${API}/api/certificates/${d.cert_no}/qr.svg`} width="110" height="110" alt={`QR code to verify certificate ${d.cert_no}`} />

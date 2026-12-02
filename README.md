@@ -47,6 +47,24 @@ Demo logins (password `Demo@1234`): `mentor@demo.test`, `student1@demo.test` …
 >
 > `supabase/migration_pipeline.sql` is only for databases created *before* the application pipeline existed. New installs do not need it: `schema.sql` already contains those columns.
 
+## 2a. The internship journey (apply to certificate)
+
+Everything an applicant does happens on their own dashboard (`/me`) behind email + password:
+
+| # | Step | What happens | Automatic? |
+|---|---|---|---|
+| 1 | **Apply** | 3-step form (about you, field + months, resume + password). Creates the login and lands on the dashboard | yes |
+| 2 | **Online assessment** | 30 basic MCQs for their field (CS or Commerce), 30 s each, clock kept by the server, 3 attempts, then a 2-day wait | yes |
+| 3 | **Qualification result** | 21/30 or more = qualified. No manual checking | yes |
+| 4 | **Offer letter** | Released the next day (dashboard + email) on the blue letterhead: name, role, date, months | yes (cron) |
+| 5 | **Training** | Accept the offer. Weeks unlock one after another (1-month internship = 2 weeks, others = 4). Training content is `TRAINING` in `backend/routes/mcq.py` | intern ticks each week |
+| 6 | **Real-time project** | Opens after the last training week. The intern sees only the repo for their own timeline and submits a GitHub link (Commerce: Drive/Docs/Notion/Canva also work) | intern submits |
+| 7 | **Completion certificate** | Admin approves the project (Admin -> Intern programme) and the certificate is issued at once, with a number, QR code, print page `/certificate/<no>` and public check `/verify/<no>` | admin approves |
+
+`applications.mcq_stage` runs `test_open -> (cooldown) -> passed -> offer_sent -> training -> working -> submitted -> completed`.
+Existing databases: run `supabase/migration_intern_flow.sql` (new installs get it from `schema.sql`).
+The offer letter needs the scheduler (`POST /api/cron/run`, see Scheduling) to be released on time; opening the dashboard also releases it.
+
 ## 2. What is built
 
 ### Class Directory

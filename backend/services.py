@@ -224,7 +224,7 @@ def new_cert_no():
     alpha = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     while True:
         no = f"UP{today():%y}-" + "".join(secrets.choice(alpha) for _ in range(4)) + "-" + "".join(secrets.choice(alpha) for _ in range(4))
-        if not db.one("select 1 from certificates where cert_no=%s", (no,)):
+        if not db.one("select 1 from certificates where cert_no=%s union all select 1 from intern_certificates where cert_no=%s", (no, no)):
             return no
 
 

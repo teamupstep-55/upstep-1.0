@@ -1,175 +1,86 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth, useSite } from '../../auth'
-import { Brand } from '../../components/Brand'
-import { PublicDock } from '../../components/Dock'
-
-const WEEKS = [
-  { n: 7, label: 'Week 1', sub: 'Tools and basics' },
-  { n: 7, label: 'Week 2', sub: 'Core skills' },
-  { n: 7, label: 'Week 3', sub: 'Team practice' },
-  { n: 9, label: 'Week 4', sub: 'Interviews and resume' },
-]
-
-const OFFERS = [
-  ['One month of guided training', 'Daily tasks reviewed by a mentor, with written feedback. Training is included for every selected student.'],
-  ['Daily stand-up', 'A short team call every weekday morning. Say what you did, what you will do and where you are stuck.'],
-  ['Communication improvement', 'Speaking, writing and presenting practice, so you can explain your work clearly to anyone.'],
-  ['Team collaboration', 'You work in a small group from week one, using the same chat and task flow real teams use.'],
-  ['Networking and connections', 'Meet mentors, working professionals and batch-mates who can open doors after the programme.'],
-  ['Real project work', 'After training, you join a team and ship work for a live project instead of practice exercises.'],
-  ['Full-time role based on performance', 'Your task scores, deadlines and teamwork decide who is offered a full-time position.'],
-]
+import { useSite } from '../../auth'
+import { usePageTitle } from '../../components/Public'
+import { FLOW, UxPage } from '../../components/UxShell'
 
 const CLASSES = [
-  ['Coding classes', ['Web development with React', 'Python and Flask', 'Databases and SQL', 'Git and teamwork on GitHub']],
-  ['Soft-skill classes', ['Clear speaking and writing', 'Email and meeting etiquette', 'Teamwork and feedback', 'Time management']],
-  ['Interview readiness', ['Mock interviews with feedback', 'Resume building sessions', 'LinkedIn profile review', 'Common HR questions']],
+  ['c', 'Coding classes', ['Web development with React', 'Python and Flask', 'Databases and SQL', 'Git and teamwork on GitHub']],
+  ['s', 'Soft-skill classes', ['Clear speaking and writing', 'Email and meeting etiquette', 'Teamwork and feedback', 'Time management']],
+  ['i', 'Interview readiness', ['Mock interviews with feedback', 'Resume building sessions', 'LinkedIn profile review', 'Common HR questions']],
+]
+const FIELDS = [
+  ['💻', 'Computer Science / IT', 'Software Engineer Intern', 'Frontend, backend, databases and AI basics.'],
+  ['📊', 'Commerce', 'Commerce Intern', 'Accounts, finance, business and Excel basics.'],
 ]
 
-const STEPS = [
-  ['Apply', 'Fill the short form and upload your resume.'],
-  ['Get shortlisted', 'We email you if your profile matches a role.'],
-  ['30 days of training', 'Classes, daily tasks and stand-ups with your mentor.'],
-  ['Real project', 'Join a team and work on live client or product work.'],
-  ['Full-time offer', 'Based on how you performed in training and on the project.'],
-]
-
-function HeroArt() {
-  return (
-    <div className="hero-art" aria-hidden="true">
-      <svg viewBox="0 0 360 170">
-        <rect x="118" y="24" width="124" height="80" rx="10" fill="#243a78" stroke="#8fa2ee" />
-        <rect x="130" y="40" width="44" height="6" rx="3" fill="#ffb21f" />
-        <rect x="130" y="54" width="82" height="6" rx="3" fill="#8fa2ee" />
-        <rect x="130" y="68" width="60" height="6" rx="3" fill="#5f78d8" />
-        <circle cx="62" cy="84" r="19" fill="#ffb21f" /><path d="M30 160c3-34 16-44 32-44s29 10 32 44z" fill="#ffb21f" />
-        <circle cx="298" cy="84" r="19" fill="#f3c3a5" /><path d="M266 160c3-34 16-44 32-44s29 10 32 44z" fill="#0f9fb0" />
-        <circle cx="96" cy="36" r="3" fill="#ffb21f" /><circle cx="270" cy="30" r="3" fill="#2ee6c8" /><circle cx="330" cy="56" r="2" fill="#fff" />
-      </svg>
-    </div>
-  )
-}
-
-function Track() {
-  const ref = useRef(null)
-  const [run, setRun] = useState(560)
+function useCount(n) {
+  const [v, setV] = useState(0)
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const calc = () => setRun(Math.max(0, el.querySelector('.track-bar').scrollWidth - 250))
-    calc()
-    window.addEventListener('resize', calc)
-    return () => window.removeEventListener('resize', calc)
-  }, [])
-  return (
-    <div className="track" ref={ref} style={{ '--run': `${run}px` }} role="img" aria-label="Thirty days of training followed by a real project and a full-time offer">
-      <div className="runner" />
-      <div className="track-bar">
-        {WEEKS.map((w, wi) => (
-          <div className="week" key={wi}>
-            {Array.from({ length: w.n }).map((_, i) => <span key={i} className={`tick ${wi === 0 && i === 0 ? 'now' : ''}`} />)}
-          </div>
-        ))}
-        <div className="goal">
-          <span className="link" /><div className="node">Real project</div>
-          <span className="link" /><div className="node alt">Full-time</div>
-        </div>
-      </div>
-      <div className="track-labels">
-        {WEEKS.map((w) => <div key={w.label} style={{ width: `${w.n * 14 + 14}px`, minWidth: 'max-content' }}><b>{w.label}</b><br />{w.sub}</div>)}
-      </div>
-      <div className="track-caption"><span><b>30 days</b> of training, with a mentor and a team</span><span>then <b>real project work</b> and a chance at a <b>full-time role</b></span></div>
-    </div>
-  )
+    const t0 = performance.now(); let id
+    const f = (t) => { const p = Math.min(1, (t - t0) / 900); setV(Math.round(n * (1 - Math.pow(1 - p, 3)))); if (p < 1) id = requestAnimationFrame(f) }
+    id = requestAnimationFrame(f)
+    return () => cancelAnimationFrame(id)
+  }, [n])
+  return v
 }
+const Stat = ({ n, label }) => <div className="ux-stat"><b>{useCount(n)}</b><span>{label}</span></div>
 
 export default function Home() {
   const site = useSite()
-  const { user } = useAuth()
-  const name = site.company_name
+  usePageTitle('')
+  const [f, setF] = useState('all')
   return (
-    <>
-      <header className="pub-head">
-        <div className="in">
-          <Brand />
-          <nav className="pub-nav" aria-label="Site">
-            <Link className="hide-sm" to="/classes">Find classes in Pune</Link>
-            <a className="hide-sm" href="#offer">Internship</a>
-            <a className="hide-sm" href="#classes">Classes</a>
-            <a className="hide-sm" href="#how">How it works</a>
-            {user ? <Link className="btn sm" to={user.role === 'student' ? '/app' : '/admin'}>Open dashboard</Link> : <Link className="btn ghost sm" to="/login">Sign in</Link>}
-            <Link className="btn gold sm" to="/apply">Apply now</Link>
-          </nav>
+    <UxPage>
+      <section aria-label="Home">
+        <span className="pill"><i />Applications open</span>
+        <h1 className="ux-h1">Take the test. Train. Ship a <span>real project.</span></h1>
+        <p className="ux-lead">{site.company_name} takes you from application to a completion certificate: an online assessment, an offer letter, guided training and a real-world project.</p>
+        <div className="ux-row" style={{ maxWidth: 420 }}><Link className="gz-btn blue" to="/apply">Apply now</Link><Link className="gz-btn ghost" to="/path">See the path</Link></div>
+        <div className="ux-stats" style={{ maxWidth: 520 }}><Stat n={30} label="questions, 30 s each" /><Stat n={1} label="day to your offer" /><Stat n={1} label="real project" /></div>
+        <div className="ux-sw">
+          <div className="ux-wc"><small>Online</small><h3>Assessment</h3><p>Take the test from your dashboard. 21 out of 30 qualifies you.</p></div>
+          <div className="ux-wc"><small>Next day</small><h3>Offer letter</h3><p>Qualify today, get your offer letter tomorrow.</p></div>
+          <div className="ux-wc"><small>Mentor</small><h3>Guided training</h3><p>Weekly classes and tasks with written feedback.</p></div>
+          <div className="ux-wc"><small>Real work</small><h3>Live project</h3><p>Build a real-world project and push it to GitHub.</p></div>
         </div>
-      </header>
+      </section>
 
-      <main>
-        <section className="hero wrap">
-          <HeroArt />
-          <h1>Train for 30 days. Then work on a real project.</h1>
-          <p className="lead">{name} helps college students become job-ready. You learn with a mentor, practise in a team, then build real work, and the best performers get full-time roles.</p>
-          <div className="row">
-            <Link className="btn gold" to="/apply">Apply for the internship</Link>
-            <a className="btn ghost" href="#how">See how it works</a>
-          </div>
-          <Track />
-        </section>
+      <section id="fields" aria-label="Internships">
+        <h2 className="ux-h2">Pick your field</h2>
+        <p className="ux-lead">Two internships, each with its own test and its own project.</p>
+        <div className="ux-grid">
+          {FIELDS.map(([i, t, role, d]) => (
+            <Link key={t} to="/apply" className="ux-k" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <div style={{ fontSize: 30 }}>{i}</div><h3>{t}</h3><p className="ux-lead" style={{ fontSize: 14 }}>{role}. {d}</p>
+              <span className="ux-grad" style={{ fontWeight: 700 }}>Apply →</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-        <section className="section alt" id="offer">
-          <div className="wrap split">
-            <div className="sticky">
-              <h2>What {name} gives you</h2>
-              <p className="muted" style={{ marginTop: 14 }}>Everything below is part of the programme. {Number(site.enrolment_fee_inr) > 0 ? `A one-time enrolment fee of ₹${Number(site.enrolment_fee_inr).toLocaleString('en-IN')} confirms your place once you are selected.` : 'There is no fee for training once you are selected.'}</p>
-            </div>
-            <ul className="offers">
-              {OFFERS.map(([t, d]) => <li key={t}><h3>{t}</h3><p>{d}</p></li>)}
-            </ul>
-          </div>
-        </section>
+      <section id="how" aria-label="How it works">
+        <h2 className="ux-h2">Application and selection</h2>
+        <p className="ux-lead">Seven steps, all from your dashboard.</p>
+        <ol className="ux-flow wide">
+          {FLOW.map((s, i) => <li key={s.k}><span className="dot" aria-hidden="true">{s.icon}</span><div className="tx"><small>Step {i + 1}</small><h3>{s.t}</h3><p>{s.d}</p></div></li>)}
+        </ol>
+      </section>
 
-        <section className="section" id="classes">
-          <div className="wrap">
-            <h2 style={{ maxWidth: '22ch' }}>Classes for coding, communication and interviews</h2>
-            <p className="muted" style={{ marginTop: 14, maxWidth: '60ch' }}>Classes appear on your calendar with a join link. Mock interviews and resume sessions run in every batch.</p>
-            <div className="classes">
-              {CLASSES.map(([t, items]) => <div key={t}><h3>{t}</h3><ul>{items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}
-            </div>
-          </div>
-        </section>
+      <section id="classes" aria-label="Classes">
+        <h2 className="ux-h2">Classes</h2>
+        <p className="ux-lead">Each one shows on your calendar with a join link.</p>
+        <div className="ux-chips">
+          {[['all', 'All'], ['c', 'Coding'], ['s', 'Soft skills'], ['i', 'Interviews']].map(([k, l]) => <button key={k} type="button" className={`ux-chip ${f === k ? 'on' : ''}`} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}
+        </div>
+        <div className="ux-grid">{CLASSES.map(([k, t, items]) => <div key={k} className={`ux-k ${f !== 'all' && f !== k ? 'h' : ''}`}><h3>{t}</h3><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div>)}</div>
+        <p className="ux-lead" style={{ marginTop: 14 }}>Looking for classes in Pune? <Link to="/classes">Search the class directory</Link>.</p>
+      </section>
 
-        <section className="section" id="directory">
-          <div className="wrap">
-            <div className="cta">
-              <div><h2>Looking for classes in Pune?</h2><p>Search coding, IELTS, music and more. Compare fees, read honest reviews and contact the institute directly. Free for students and institutes.</p></div>
-              <div className="row"><Link className="btn gold" to="/classes">Find classes</Link><Link className="btn ghost" to="/list-your-class">List your class</Link></div>
-            </div>
-          </div>
-        </section>
-
-        <section className="section alt" id="how">
-          <div className="wrap">
-            <h2>From application to full-time offer</h2>
-            <ol className="steps">
-              {STEPS.map(([t, d], i) => <li key={t} className={i === 3 || i === 4 ? 'gold' : ''}><h3>{t}</h3><p>{d}</p></li>)}
-            </ol>
-          </div>
-        </section>
-
-        <section className="section">
-          <div className="wrap">
-            <div className="cta">
-              <div><h2>Ready to start?</h2><p>Applications take about three minutes. Keep your resume ready as a PDF or Word file.</p></div>
-              <Link className="btn gold" to="/apply">Apply for the internship</Link>
-            </div>
-          </div>
-        </section>
-      </main>
-      <footer className="wrap foot">
-        <div className="row between"><span>© {new Date().getFullYear()} {name}</span>{site.contact_email && <a href={`mailto:${site.contact_email}`}>{site.contact_email}</a>}</div>
-        <div className="row small" style={{ marginTop: 8 }}><Link to="/terms">Terms of Use</Link><Link to="/privacy">Privacy Policy</Link><Link to="/refund">Refund Policy</Link><Link to="/internship-terms">Internship Terms</Link><Link to="/classes">Class directory</Link>{site.payments_enabled && <Link to="/advertise">Advertise</Link>}</div>
-      </footer>
-      <PublicDock />
-    </>
+      <div className="ux-cta">
+        <div><h2>Ready to start?</h2><p>Applying takes about three minutes. Keep your resume ready as a PDF or Word file.</p></div>
+        <Link className="gz-btn" to="/apply">Apply now</Link>
+      </div>
+    </UxPage>
   )
 }

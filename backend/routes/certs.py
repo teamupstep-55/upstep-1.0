@@ -17,18 +17,26 @@ def verify(cert_no):
     """Public: anyone (an employer, say) can check a certificate. Shows only name, grade and dates."""
     if not allow(f"verify:{client_ip()}", 60, 600):
         bad("Too many checks. Please wait a few minutes.", 429)
-    c = db.one("select c.*, u.name, u.start_date, u.training_days from certificates c join users u on u.id=c.user_id where c.cert_no=%s", (cert_no.upper(),))
+    no = cert_no.upper()
+    c = db.one("select c.*, u.name, u.start_date, u.training_days from certificates c join users u on u.id=c.user_id where c.cert_no=%s", (no,))
     if not c:
-        return jsonify(valid=False, found=False), 404
+        ic = db.one("select * from intern_certificates where cert_no=%s", (no,))      # internship completion certificate
+        if not ic:
+            return jsonify(valid=False, found=False), 404
+        if ic["revoked_at"]:
+            return jsonify(valid=False, found=True, revoked=True, cert_no=ic["cert_no"], message="This certificate has been revoked.")
+        return jsonify(valid=True, found=True, kind="intern", cert_no=ic["cert_no"], holder=ic["holder"], role=ic["role"], months=ic["months"],
+                       project=ic["project_title"], issued_at=ic["issued_at"], company=services.company(),
+                       programme=f"{ic['months']}-month {ic['role']} internship (training and real-time project)")
     if c["revoked_at"]:
         return jsonify(valid=False, found=True, revoked=True, cert_no=c["cert_no"], message="This certificate has been revoked.")
-    return jsonify(valid=True, found=True, cert_no=c["cert_no"], holder=c["name"], grade=c["grade"], score=c["score"], issued_at=c["issued_at"],
+    return jsonify(valid=True, found=True, kind="student", cert_no=c["cert_no"], holder=c["name"], grade=c["grade"], score=c["score"], issued_at=c["issued_at"],
                    programme=f"{c['training_days']}-day internship training", company=services.company(), start_date=c["start_date"])
 
 
 @bp.get("/certificates/<cert_no>/qr.svg")
 def qr(cert_no):
-    if not db.one("select 1 from certificates where cert_no=%s", (cert_no.upper(),)):
+    if not db.one("select 1 from certificates where cert_no=%s union all select 1 from intern_certificates where cert_no=%s", (cert_no.upper(), cert_no.upper())):
         bad("Not found.", 404)
     buf = io.BytesIO()
     segno.make(f"{services.site_url()}/verify/{cert_no.upper()}", error="m").save(buf, kind="svg", scale=5, border=1, dark="#12263f", xmldecl=False)

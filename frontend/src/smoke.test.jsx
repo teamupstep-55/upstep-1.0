@@ -23,33 +23,44 @@ beforeEach(() => tokenStore.clear())
 afterEach(cleanup)
 
 describe('public site', () => {
-  it('home page shows company, offerings and apply button', async () => {
+  it('home page shows the 7-step flow, classes and apply button', async () => {
     open('/')
-    await see('What UpStep gives you')
-    expect(screen.getAllByText('Apply for the internship').length).toBeGreaterThan(0)
-    expect(screen.getByText('Daily stand-up')).toBeTruthy()
-    expect(screen.getByText('Full-time role based on performance')).toBeTruthy()
+    await see('Application and selection')
+    expect(screen.getAllByText('Apply now').length).toBeGreaterThan(0)
+    for (const t of ['Online assessment', 'Qualification result', 'Offer letter', 'Training', 'Real-time project', 'Completion certificate']) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
     expect(screen.getByText('Interview readiness')).toBeTruthy()
   })
-  it('application form submits and shows the thank-you message', async () => {
+  it('path and help pages open', async () => {
+    open('/path')
+    await see('Inside the training')
+    cleanup()
+    open('/help')
+    await see('When do I get my offer letter?')
+  })
+  it('apply form (3 steps) submits and shows the queue message', async () => {
     // jsdom cannot stream a File through Node's fetch, so only this one call is stubbed.
-    // The real multipart upload is covered by backend/tests (test_application_*).
+    // The real multipart upload is covered by backend/tests (test_mcq.py).
     const realFetch = globalThis.fetch
     globalThis.fetch = (url, opts) => String(url).endsWith('/api/applications') && opts?.method === 'POST'
-      ? Promise.resolve(new Response(JSON.stringify({ message: 'We have received your application. If you are shortlisted, we will get back to you by email.' }), { status: 201 }))
+      ? Promise.resolve(new Response(JSON.stringify({ message: 'We have received your application.' }), { status: 201 }))
       : realFetch(url, opts)
     try {
-    open('/apply')
-    await screen.findByText('Submit application')
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Data Analyst' })).toBeTruthy())
-    const v = (l, x) => fireEvent.change(document.querySelector(`[name=${l}]`), { target: { value: x } })
-    v('name', 'Smoke Tester'); v('email', `smoke${Date.now()}@test.in`); v('phone', '9876543210'); v('college', 'COEP'); v('role', 'Data Analyst')
-    const file = new window.File(['%PDF-1.4 smoke'], 'cv.pdf', { type: 'application/pdf' })
-    await userEvent.upload(document.querySelector('[name=resume]'), file)
-    await userEvent.click(screen.getByRole('checkbox', { name: /accept the/i }))      // consent is required (Terms, Privacy, Internship Terms)
-    fireEvent.submit(document.querySelector('form'))
-    await see('Application received').catch((e) => { throw new Error('ALERT: ' + (document.querySelector('[role=alert]')?.textContent || 'none')) })
-    expect(screen.getByText(/get back to you by email/)).toBeTruthy()
+      open('/apply')
+      await see('Apply in 3 steps')
+      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Smoke Tester' } })
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: `smoke${Date.now()}@test.in` } })
+      fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '9876543210' } })
+      fireEvent.change(screen.getByLabelText('College'), { target: { value: 'COEP' } })
+      await userEvent.click(screen.getByText('Continue'))
+      await userEvent.click(await screen.findByText('Computer Science'))
+      await userEvent.click(await screen.findByText('3 months'))
+      await userEvent.click(screen.getByText('Continue'))
+      const file = new window.File(['%PDF-1.4 smoke'], 'cv.pdf', { type: 'application/pdf' })
+      await userEvent.upload(await waitFor(() => { const el = document.querySelector('#a-file'); if (!el) throw new Error('no file input'); return el }), file)
+      fireEvent.change(screen.getByLabelText(/Create a password/), { target: { value: 'Smoke1234' } })
+      await userEvent.click(screen.getByRole('checkbox', { name: /accept the/i }))      // consent is required (Terms, Privacy, Internship Terms)
+      fireEvent.submit(document.querySelector('form'))
+      await see('You’re in the queue').catch((e) => { throw new Error('ALERT: ' + (document.querySelector('[role=alert]')?.textContent || 'none')) })
     } finally { globalThis.fetch = realFetch }      // never leave the stub in place for the next tests
   })
   it('login rejects wrong password', async () => {

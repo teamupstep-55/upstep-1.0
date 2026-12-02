@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
 
 /* Mobile bottom dock (UI only). Shown below 820px, hidden on desktop by app-theme.css. */
 const P = {
   home: <path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  path: <path d="M4 20c0-6 8-4 8-10s8-4 8-6M4 20h.01M20 4h.01" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   case: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V4h6v3" /></>,
   cal: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></>,
@@ -34,28 +36,22 @@ export function Dock({ items, active }) {
   )
 }
 
-/* Public pages: Home, Internship, Classes, How it works, Sign in / Profile */
+/* Public pages: Home, Path, Apply, Classes, Help (same five tabs as the mobile demo). Sign in / Dashboard live in the top bar. */
 export function PublicDock() {
-  const { user } = useAuth()
-  const { pathname, hash } = useLocation()
-  const nav = useNavigate()
-  const acct = user ? (user.role === 'applicant' ? '/me' : user.role === 'student' ? '/app' : user.role === 'member' ? '/classes' : '/admin') : '/login'
-  const how = (e) => {
-    if (pathname === '/') { e.preventDefault(); nav('/#how', { replace: true }); document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }) }
-    else setTimeout(() => document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }), 150)
-  }
+  const { pathname } = useLocation()
   const items = [
     { to: '/', label: 'Home', icon: 'home', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
-    { to: '/apply', label: 'Internship', icon: 'case' },
+    { to: '/path', label: 'Path', icon: 'path' },
+    { to: '/apply', label: 'Apply', icon: 'plus' },
     { to: '/classes', label: 'Classes', icon: 'cal' },
-    { to: '/#how', label: 'How it works', icon: 'info', onClick: how },
-    { to: acct, label: user ? 'Profile' : 'Sign in', icon: 'user' },
+    { to: '/help', label: 'Help', icon: 'info' },
   ]
   let active = -1
-  if (pathname === '/') active = hash === '#how' ? 3 : 0
-  else if (pathname.startsWith('/apply')) active = 1
-  else if (pathname.startsWith('/classes') || pathname.startsWith('/list-your-class')) active = 2
-  else if (['/login', '/register', '/me', '/app', '/admin'].some((p) => pathname.startsWith(p))) active = 4
+  if (pathname === '/') active = 0
+  else if (pathname.startsWith('/path')) active = 1
+  else if (pathname.startsWith('/apply')) active = 2
+  else if (pathname.startsWith('/classes') || pathname.startsWith('/list-your-class')) active = 3
+  else if (pathname.startsWith('/help')) active = 4
   return <Dock items={items} active={active} />
 }
 
