@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth, useSite } from './auth'
 import { Brand } from './components/Brand'
+import { AppDock } from './components/Dock'
 import Home from './pages/public/Home'
 import Apply from './pages/public/Apply'
 import Login from './pages/public/Login'
@@ -51,7 +52,7 @@ function Shell({ links }) {
   return (
     <div className="app">
       <aside className="side">
-        <Brand light />
+        <Brand />
         <nav aria-label="Main">
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nl ${isActive ? 'active' : ''}`}>{l.label}</NavLink>
@@ -62,7 +63,9 @@ function Shell({ links }) {
           <button onClick={logout}>Sign out</button>
         </div>
       </aside>
+      <header className="m-top"><Brand /><button className="btn ghost sm" onClick={logout}>Sign out</button></header>
       <main className="main"><Outlet /></main>
+      <AppDock links={links} student={user.role === 'student'} />
     </div>
   )
 }
