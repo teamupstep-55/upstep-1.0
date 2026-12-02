@@ -150,3 +150,8 @@ textarea.input { min-height: 96px; }
   table.tbl { display: block; overflow-x: auto; white-space: nowrap; }
   .auth-box { margin: 4vh auto; }
 }
+
+/* ---------- printing (certificate, invoices): never print the app chrome */
+@media print {
+  .dock, .m-top, .sheet-ov, .gz-top { display: none !important; }
+}
