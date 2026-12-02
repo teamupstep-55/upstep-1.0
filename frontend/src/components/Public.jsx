@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth, useSite } from '../auth'
 import { Brand } from './Brand'
+import { PublicDock } from './Dock'
 
 /** Sets the browser tab title (the server already put the right one in the HTML for search engines). */
 export function usePageTitle(title) {
@@ -20,19 +21,19 @@ export function PublicShell({ children }) {
         <div className="page-w in">
           <Brand />
           <nav aria-label="Main">
-            <NavLink to="/classes">Find classes</NavLink>
-            <NavLink to="/list-your-class">List your class</NavLink>
-            {site.payments_enabled && <NavLink to="/advertise">Advertise</NavLink>}
-            <NavLink to="/apply">Internship</NavLink>
+            <NavLink className="pl" to="/classes">Find classes</NavLink>
+            <NavLink className="pl" to="/list-your-class">List your class</NavLink>
+            {site.payments_enabled && <NavLink className="pl" to="/advertise">Advertise</NavLink>}
+            <NavLink className="pl" to="/apply">Internship</NavLink>
             {user ? (
               <>
-                {home && <Link to={home}>Dashboard</Link>}
-                <span className="small muted">{user.name.split(' ')[0]}</span>
+                {home && <Link className="pl" to={home}>Dashboard</Link>}
+                <span className="small muted pl">{user.name.split(' ')[0]}</span>
                 <button className="btn ghost sm" onClick={logout}>Sign out</button>
               </>
             ) : (
               <>
-                <Link to="/login">Sign in</Link>
+                <Link className="btn ghost sm" to="/login">Sign in</Link>
                 <Link className="btn gold sm" to="/register">Create account</Link>
               </>
             )}
@@ -49,6 +50,7 @@ export function PublicShell({ children }) {
           <div>© {new Date().getFullYear()} {site.company_name}. {site.contact_email && <>Contact: <a href={`mailto:${site.contact_email}`}>{site.contact_email}</a></>}</div>
         </div>
       </footer>
+      <PublicDock />
     </div>
   )
 }
