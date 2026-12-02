@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth, useSite } from '../../auth'
 import { Brand } from '../../components/Brand'
+import { PublicDock } from '../../components/Dock'
 
 const WEEKS = [
   { n: 7, label: 'Week 1', sub: 'Tools and basics' },
@@ -33,6 +34,22 @@ const STEPS = [
   ['Real project', 'Join a team and work on live client or product work.'],
   ['Full-time offer', 'Based on how you performed in training and on the project.'],
 ]
+
+function HeroArt() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 360 170">
+        <rect x="118" y="24" width="124" height="80" rx="10" fill="#243a78" stroke="#8fa2ee" />
+        <rect x="130" y="40" width="44" height="6" rx="3" fill="#ffb21f" />
+        <rect x="130" y="54" width="82" height="6" rx="3" fill="#8fa2ee" />
+        <rect x="130" y="68" width="60" height="6" rx="3" fill="#5f78d8" />
+        <circle cx="62" cy="84" r="19" fill="#ffb21f" /><path d="M30 160c3-34 16-44 32-44s29 10 32 44z" fill="#ffb21f" />
+        <circle cx="298" cy="84" r="19" fill="#f3c3a5" /><path d="M266 160c3-34 16-44 32-44s29 10 32 44z" fill="#0f9fb0" />
+        <circle cx="96" cy="36" r="3" fill="#ffb21f" /><circle cx="270" cy="30" r="3" fill="#2ee6c8" /><circle cx="330" cy="56" r="2" fill="#fff" />
+      </svg>
+    </div>
+  )
+}
 
 function Track() {
   const ref = useRef(null)
@@ -81,7 +98,7 @@ export default function Home() {
             <a className="hide-sm" href="#offer">Internship</a>
             <a className="hide-sm" href="#classes">Classes</a>
             <a className="hide-sm" href="#how">How it works</a>
-            {user ? <Link className="btn sm" to={user.role === 'student' ? '/app' : '/admin'}>Open dashboard</Link> : <Link to="/login">Sign in</Link>}
+            {user ? <Link className="btn sm" to={user.role === 'student' ? '/app' : '/admin'}>Open dashboard</Link> : <Link className="btn ghost sm" to="/login">Sign in</Link>}
             <Link className="btn gold sm" to="/apply">Apply now</Link>
           </nav>
         </div>
@@ -89,6 +106,7 @@ export default function Home() {
 
       <main>
         <section className="hero wrap">
+          <HeroArt />
           <h1>Train for 30 days. Then work on a real project.</h1>
           <p className="lead">{name} helps college students become job-ready. You learn with a mentor, practise in a team, then build real work, and the best performers get full-time roles.</p>
           <div className="row">
@@ -151,6 +169,7 @@ export default function Home() {
         <div className="row between"><span>© {new Date().getFullYear()} {name}</span>{site.contact_email && <a href={`mailto:${site.contact_email}`}>{site.contact_email}</a>}</div>
         <div className="row small" style={{ marginTop: 8 }}><Link to="/terms">Terms of Use</Link><Link to="/privacy">Privacy Policy</Link><Link to="/refund">Refund Policy</Link><Link to="/internship-terms">Internship Terms</Link><Link to="/classes">Class directory</Link>{site.payments_enabled && <Link to="/advertise">Advertise</Link>}</div>
       </footer>
+      <PublicDock />
     </>
   )
 }
