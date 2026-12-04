@@ -16,9 +16,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(logout)
-    api('/public/info').then((d) => {
+    const loadInfo = (triesLeft) => api('/public/info').then((d) => {
       setSite({ ...d.settings, roles: d.roles, role_tracks: d.role_tracks || [], payments_enabled: d.payments_enabled })
-    }).catch(() => {})
+    }).catch(() => { if (triesLeft > 0) setTimeout(() => loadInfo(triesLeft - 1), 2500) })
+    loadInfo(3)
     if (!tokenStore.get()) { setReady(true); return }
     api('/auth/me').then((d) => setUser(d.user)).catch(() => tokenStore.clear()).finally(() => setReady(true))
   }, [logout])

@@ -8,6 +8,8 @@ import { UxPage } from '../../components/UxShell'
 const FIELDS = [['cs', '💻', 'Computer Science', 'IT & coding'], ['commerce', '📊', 'Commerce', 'Finance & business']]
 const MONTHS = [1, 3, 4, 6]
 const TITLES = ['About you', 'Your internship', 'Last step']
+// Used only while the live role list has not loaded (slow wake-up, network blip), so the form never dead-ends.
+const FALLBACK_ROLES = [{ title: 'Software Engineer Intern', track: 'cs' }, { title: 'Commerce Intern', track: 'commerce' }]
 
 // Step 1 of the journey: register + apply. Creates the login, then lands on the dashboard where the online assessment waits.
 export default function Apply() {
@@ -25,11 +27,12 @@ export default function Apply() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
-  const roles = (site.role_tracks || []).filter((r) => r.track === track)
+  const allRoles = site.role_tracks && site.role_tracks.length ? site.role_tracks : FALLBACK_ROLES
+  const roles = allRoles.filter((r) => r.track === track)
 
   const pickTrack = (k) => {
     setTrack(k); setError('')
-    const list = (site.role_tracks || []).filter((r) => r.track === k)
+    const list = allRoles.filter((r) => r.track === k)
     setRole(list.length === 1 ? list[0].title : '')
   }
   const check = () => {
@@ -41,7 +44,8 @@ export default function Apply() {
       if (!v.college.trim()) return 'Add your college.'
     }
     if (step === 1) {
-      if (!track || !role) return 'Pick your field and role.'
+      if (!track) return 'Pick your field.'
+      if (!role) return roles.length > 1 ? 'Pick a role.' : 'No role is open for this field right now. Please try again in a minute.'
       if (!months) return 'Pick how long you want to intern.'
     }
     if (step === 2) {

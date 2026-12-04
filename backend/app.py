@@ -31,6 +31,24 @@ class Provider(DefaultJSONProvider):
         return DefaultJSONProvider.default(o)
 
 
+def ensure_schema(app):
+    """Self-heal an out-of-date database. The apply form needs open_roles.track/requires_test and the intern-flow columns; if the
+    SQL migrations were never run on the live database, /api/public/info fails and the form shows no roles. This checks once at
+    startup and, only if something is missing, runs the (idempotent) migration files. Set AUTO_MIGRATE=0 to switch it off."""
+    try:
+        db.one("select track, requires_test from open_roles limit 1")
+        db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at from applications limit 1")
+        return
+    except Exception as e:                                      # noqa: BLE001
+        app.logger.warning("Database schema is behind (%s). Applying migrations.", e)
+    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql"):
+        try:
+            db.apply_sql_file(os.path.join(HERE, "..", "supabase", name))
+            app.logger.info("Applied %s", name)
+        except Exception:                                       # noqa: BLE001
+            app.logger.exception("Could not apply %s: run it by hand in the Supabase SQL editor.", name)
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     app.json = Provider(app)
@@ -73,6 +91,8 @@ def create_app(test_config=None):
     if not app.config["DATABASE_URL"]:
         raise RuntimeError("DATABASE_URL is empty. Copy .env.example to .env and paste your Supabase connection string.")
     db.init_pool(app.config["DATABASE_URL"], int(env("DB_POOL_MAX", "5")))
+    if not test_config and env("AUTO_MIGRATE", "1") != "0":
+        ensure_schema(app)
 
     if env("REDIS_URL"):
         try:
