@@ -31,6 +31,10 @@ services:
         value: Asia/Kolkata
       - key: EMAIL_DAILY_LIMIT
         value: "100"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

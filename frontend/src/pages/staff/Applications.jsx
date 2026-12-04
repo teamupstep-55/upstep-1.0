@@ -38,7 +38,7 @@ function Detail({ id, onClose, onChanged }) {
   const convert = async () => {
     const r = await run(() => api(`/staff/applications/${id}/convert`, { method: 'POST', body: { mentor_id: mentor || null, start_date: start || null, waive_fee: waive } }))
     if (r?.payment_required) { setPayLink(r); onChanged(); st.reload() }
-    else if (r) { setSecret(r.temp_password); onChanged(); st.reload() }
+    else if (r) { setSecret({ password: r.temp_password, emailStatus: r.email_status }); onChanged(); st.reload() }
   }
 
   // Pipeline actions
@@ -68,7 +68,14 @@ function Detail({ id, onClose, onChanged }) {
     if (r) { st.reload(); onChanged() }
   }
 
-  if (secret) return <SecretModal title="Student account created" password={secret} note="Share this temporary password with the student. We also emailed it to them." onClose={onClose} />
+  if (secret) {
+    const emailNote = secret.emailStatus === 'sent'
+      ? 'The email provider accepted the login email. Ask the student to check their inbox and spam folder.'
+      : secret.emailStatus === 'queued'
+        ? 'The login email is queued. Share this temporary password with the student securely.'
+        : 'The login email was not sent. Share this temporary password with the student securely.'
+    return <SecretModal title="Student account created" password={secret.password} note={emailNote} onClose={onClose} />
+  }
   return (
     <Modal title="Application" onClose={onClose} wide>
       <Async state={st}>

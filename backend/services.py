@@ -204,12 +204,15 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
     ensure_mentor_channel(u["id"])
     made = apply_template(u["id"], tpl, start) if tpl else 0
     co = company()
-    mailer.send_mail(a["email"], f"Welcome to {co} – your login",
-                     f"Hi {a['name']},\n\nCongratulations! You are selected for {a['role_applied']}.\n\nSign in at {site_url()}/login\n"
-                     f"Email: {a['email']}\nTemporary password: {pw}\n\nYou will be asked to set a new password the first time you sign in.\n"
-                     f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}")
+    email_status = mailer.send_mail(
+        a["email"], f"Welcome to {co} – your login",
+        f"Hi {a['name']},\n\nCongratulations! You are selected for {a['role_applied']}.\n\nSign in at {site_url()}/login\n"
+        f"Email: {a['email']}\nTemporary password: {pw}\n\nYou will be asked to set a new password the first time you sign in.\n"
+        f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
+    )
     log_auto("enrolled", f"{a['name']} enrolled ({how}); mentor #{mentor_id or '-'}; {made} scheduled tasks", "application", aid, u["id"])
-    return {"student_id": u["id"], "temp_password": pw, "scheduled_tasks": made, "mentor_id": mentor_id}
+    return {"student_id": u["id"], "temp_password": pw, "email_status": email_status,
+            "scheduled_tasks": made, "mentor_id": mentor_id}
 
 
 # ------------------------------------------------------------------ certificates

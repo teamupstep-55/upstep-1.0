@@ -109,12 +109,12 @@ Rules do the routine work; **every automatic decision is logged in Admin → Aut
 - **Error alerts to your phone:** set `ALERT_WEBHOOK_URL` (Slack, Discord, ntfy.sh …) and optionally `SENTRY_DSN`.
 - **Rate limits:** per process by default; set `REDIS_URL` to share them across instances.
 - **Free email plans:** set `EMAIL_DAILY_LIMIT` (for example 100). Reminders and digests wait in a queue when 80% of the budget is used; password resets, test links and payment mails always go first.
-- **Email / SMS / WhatsApp:** without SMTP or a gateway webhook, messages are only saved in the `outbox` table (so nothing is lost, and you can see exactly what would be sent).
+- **Email / SMS / WhatsApp:** Resend's HTTPS API works on Render Free; configure `RESEND_API_KEY` and `RESEND_FROM`. SMTP is also supported on hosts that allow it. Without an email provider or gateway webhook, messages are saved in the `outbox` table.
 
 ## 3. Settings you must change before real users
 
 1. `SECRET_KEY` (long random), `PRODUCTION=1`, `CORS_ORIGINS`, `SITE_URL` (public https address), `TRUST_PROXY=1` if behind a proxy.
-2. SMTP settings, and an SMS/WhatsApp webhook if you want OTPs and instant alerts by phone. Without an SMS gateway, institute OTP verification cannot reach phones.
+2. Email provider settings (`RESEND_API_KEY` and `RESEND_FROM` for Render Free, or SMTP on a host that permits it), and an SMS/WhatsApp webhook if you want OTPs and instant alerts by phone. Without an SMS gateway, institute OTP verification cannot reach phones.
 3. Razorpay keys and webhook (`/api/webhooks/razorpay`) if the internship is paid.
 4. Lawyer review of the four legal texts; your company name and contact email (Admin → Settings).
 5. Delete the demo data and demo users.

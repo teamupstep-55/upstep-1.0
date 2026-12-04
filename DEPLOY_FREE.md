@@ -20,14 +20,14 @@ I started the app exactly as the free host will (one gunicorn worker, 8 threads)
 | App + website (Flask, serves the built React site) | **Render**, free web service (Docker) | Sleeps after 15 min without visitors; the next visitor waits about a minute. 750 free hours a month (enough for one always-on service). Its disk is wiped on every restart, so files must not live there |
 | Database | **Supabase** (free) or **Neon** (free) | Supabase is already what the app is set up for. Neon's free database scales to zero after 5 idle minutes and is about 0.5–1 GB per project. The app reconnects automatically if the database was asleep |
 | Resume files | **Supabase Storage** (free), private bucket `resumes` | Small free quota; resumes are tiny |
-| Email | Any free SMTP plan (Resend, Brevo, Gmail app password …) | Free plans cap sending (Resend: 100 a day). Set `EMAIL_DAILY_LIMIT`; reminders wait in a queue when 80% is used and important mail (password reset, test links, payments) always goes first |
+| Email | **Resend HTTPS API** | Render Free blocks outbound SMTP ports 25, 465 and 587. Verify a sender/domain with Resend, set `RESEND_API_KEY` and `RESEND_FROM`, and use `EMAIL_DAILY_LIMIT` to stay within the provider's plan limit |
 | Automation + keep-awake | **GitHub Actions** (free schedules in this repo) | GitHub may delay a run by minutes, and can pause schedules in repositories with no activity: keep an eye on the Actions tab |
 
 **Do not use:** Vercel Hobby (not allowed for commercial use: you take payments and show ads) · Render's free Postgres (it expires) · the free tier of uptime monitors that ban commercial use (UptimeRobot did from late 2024). GitHub Actions already pings your site.
 
 ## What is NOT free, and what the app does about it
 
-- **A domain name** (a `.in` costs a few hundred rupees a year). Until you have one, your site lives at `https://yourname.onrender.com`. Most email services only let you send from a domain you own and verify; with no domain, use a Gmail/Brevo account's SMTP details for now and expect some mail to land in spam. This is the one purchase worth making early.
+- **A domain name** (a `.in` costs a few hundred rupees a year). Until you have one, your site lives at `https://yourname.onrender.com`. For real recipients, verify a sender domain with your email provider. Render Free blocks SMTP ports; local development and hosts that allow SMTP can still use SMTP settings.
 - **Taking money.** Razorpay needs a business KYC and charges per transaction. So for now: keep the internship free (Admin → Automation → Switches → Enrolment fee = 0) and leave the Razorpay keys empty. The app then automatically **hides "Advertise" and refuses ad purchases** instead of failing at payment time. Directory listings, reviews, tests, interviews, certificates, reminders and the weekly report all work without payments.
 - **Always-on hosting** (Render Starter is about $7 a month) and a bigger email plan (Resend Pro about $20 a month): upgrade when real users complain about the one-minute wake-up or the email cap.
 
@@ -43,7 +43,7 @@ I started the app exactly as the free host will (one gunicorn worker, 8 threads)
    DATABASE_URL='postgresql://…' flask --app app create-admin
    ```
    Do **not** run `demo-data` on the real database.
-4. **Render:** New → Blueprint → choose the repository (it reads `render.yaml`). Fill in `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, the SMTP values, and `SITE_URL` (you can fill it after the first deploy, once Render shows your address; then redeploy). `SECRET_KEY` and `CRON_SECRET` are generated for you: copy the `CRON_SECRET` value.
+4. **Render:** New → Blueprint → choose the repository (it reads `render.yaml`). Fill in `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY`, `RESEND_FROM`, and `SITE_URL` (you can fill it after the first deploy, once Render shows your address; then redeploy). `SECRET_KEY` and `CRON_SECRET` are generated for you: copy the `CRON_SECRET` value.
 5. **GitHub → Settings → Secrets and variables → Actions:** add `SITE_URL` (your Render address, no trailing slash) and `CRON_SECRET` (the same value as on Render). Open the Actions tab and run both workflows once with "Run workflow" to confirm they turn green.
 6. **First login:** open your site, sign in with the admin you created, then Admin → Settings (company name, contact email), Admin → Legal pages (have a lawyer read them), Admin → Class directory → CSV import (your first real listings).
 7. **Check Admin → Automation → Switches:** "What is connected" should show your email; the decision log fills up as the rules run.
