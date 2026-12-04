@@ -70,6 +70,8 @@ def create_app(test_config=None):
         LOCAL_UPLOAD_DIR=os.path.join(HERE, "uploads"),
         RESEND_API_KEY=env("RESEND_API_KEY", ""),
         RESEND_FROM=env("RESEND_FROM", ""),
+        EMAIL_WEBHOOK_URL=env("EMAIL_WEBHOOK_URL", ""),
+        EMAIL_WEBHOOK_SECRET=env("EMAIL_WEBHOOK_SECRET", ""),
         SMTP_HOST=env("SMTP_HOST", ""), SMTP_PORT=int(env("SMTP_PORT", "587")),
         SMTP_USER=env("SMTP_USER", ""), SMTP_PASSWORD=env("SMTP_PASSWORD", ""), SMTP_FROM=env("SMTP_FROM", ""),
         SITE_URL=env("SITE_URL", "http://localhost:5173"),

@@ -28,7 +28,9 @@ def get_settings():
     return jsonify(settings={k: services.setting(k) for k in SETTING_RULES},
                    notes={"ai_model": current_app.config.get("ANTHROPIC_MODEL") if ai.llm_available() else None,
                           "scheduler": bool(current_app.config.get("AUTO_SCHEDULER")), "sms_webhook": bool(current_app.config.get("SMS_WEBHOOK_URL")),
-                          "smtp": bool(current_app.config.get("SMTP_HOST")), "redis": current_app.config.get("REDIS") is not None})
+                          "smtp": mailer.email_configured(current_app.config),
+                          "email_webhook": bool(current_app.config.get("EMAIL_WEBHOOK_URL")),
+                          "redis": current_app.config.get("REDIS") is not None})
 
 
 @bp.put("/automation/settings")
