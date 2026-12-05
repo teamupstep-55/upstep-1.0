@@ -358,3 +358,23 @@ def test_convert_upgrades_existing_applicant_user_and_blocks_existing_student(mo
     state["user_role"] = "student"
     r2 = c.post("/api/staff/applications/22/convert", json={"mentor_id": 5}, headers={"Authorization": f"Bearer {tok}"})
     assert r2.status_code == 409
+
+
+def test_site_url_avoids_localhost_in_production_and_uses_request_host():
+    import services
+
+    app = Flask(__name__)
+    app.config.update(SITE_URL="http://localhost:5173", RENDER_EXTERNAL_URL="", PRODUCTION=False)
+    with app.app_context():
+        assert services.site_url() == "http://localhost:5173"
+
+    with app.test_request_context("/api/staff/applications/22/shortlist", headers={"X-Forwarded-Host": "upstep-1-0.onrender.com", "X-Forwarded-Proto": "https"}):
+        assert services.site_url() == "https://upstep-1-0.onrender.com"
+
+    app.config.update(SITE_URL="http://localhost:5173", RENDER_EXTERNAL_URL="https://upstep-1-0.onrender.com", PRODUCTION=True)
+    with app.app_context():
+        assert services.site_url() == "https://upstep-1-0.onrender.com"
+
+    app.config.update(SITE_URL="https://custom.upstep.in/", RENDER_EXTERNAL_URL="https://upstep-1-0.onrender.com", PRODUCTION=True)
+    with app.app_context():
+        assert services.site_url() == "https://custom.upstep.in"

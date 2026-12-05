@@ -79,7 +79,8 @@ def create_app(test_config=None):
         EMAIL_WEBHOOK_SECRET=env("EMAIL_WEBHOOK_SECRET", ""),
         SMTP_HOST=env("SMTP_HOST", ""), SMTP_PORT=int(env("SMTP_PORT", "587")),
         SMTP_USER=env("SMTP_USER", ""), SMTP_PASSWORD=env("SMTP_PASSWORD", ""), SMTP_FROM=env("SMTP_FROM", ""),
-        SITE_URL=env("SITE_URL", "http://localhost:5173"),
+        SITE_URL=env("SITE_URL") or env("RENDER_EXTERNAL_URL") or ("https://upstep-1-0.onrender.com" if env("PRODUCTION") == "1" else "http://localhost:5173"),
+        RENDER_EXTERNAL_URL=env("RENDER_EXTERNAL_URL", ""),
         TESTING_NO_LIMITS=env("DISABLE_RATE_LIMITS") == "1",   # for automated tests only
         PRODUCTION=env("PRODUCTION") == "1",
         TRUST_PROXY=env("TRUST_PROXY") == "1",                 # only behind a proxy you control (Render, Nginx ...)

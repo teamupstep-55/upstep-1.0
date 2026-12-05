@@ -24,7 +24,7 @@ services:
       - key: SUPABASE_BUCKET
         value: resumes
       - key: SITE_URL                # https://YOUR-SERVICE.onrender.com (or your own domain later)
-        sync: false
+        value: https://upstep-1-0.onrender.com
       - key: CORS_ORIGINS
         sync: false
       - key: APP_TIMEZONE

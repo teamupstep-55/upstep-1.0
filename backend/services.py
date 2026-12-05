@@ -49,7 +49,24 @@ def company():
 
 
 def site_url():
-    return current_app.config["SITE_URL"].rstrip("/")
+    cfg = (current_app.config.get("SITE_URL") or "").strip().rstrip("/")
+    if cfg and not cfg.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):
+        return cfg
+    render_url = (current_app.config.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    if render_url:
+        return render_url
+    try:
+        from flask import has_request_context, request
+        if has_request_context():
+            host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+            if host and not host.startswith(("localhost", "127.0.0.1")):
+                proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip()
+                return f"{proto}://{host}"
+    except Exception:
+        pass
+    if current_app.config.get("PRODUCTION"):
+        return "https://upstep-1-0.onrender.com"
+    return cfg or "http://localhost:5173"
 
 
 def admin_notification_emails(db_mod=db):

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { Loading } from '../../components/ui'
-import OfferLetter from './OfferLetter'
 import { TrainingRing } from './TrainingUi'
 
 // The 7 steps of the programme. stepIndex = the step the intern is on now (everything before it is done; 7 = all done).
@@ -114,18 +113,6 @@ function McqRunner({ base, onExit }) {
         ))}
       </div>
       <button className="gz-btn blue block" style={{ marginTop: 16 }} disabled={!selected} onClick={send}>{q.index === q.total ? 'Finish 🏁' : 'Next →'}</button>
-    </div>
-  )
-}
-
-function LetterModal({ offer, internship, onClose }) {
-  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
-  return (
-    <div className="gz-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="gz-md" role="dialog" aria-modal="true" aria-label="Offer letter">
-        <OfferLetter offer={offer} internship={internship} />
-        <div className="bar"><button className="gz-btn blue" onClick={() => window.print()}>⬇ Download PDF</button><button className="gz-btn ghost" onClick={onClose}>Close</button></div>
-      </div>
     </div>
   )
 }
@@ -246,7 +233,6 @@ function Certificate({ data }) {
 
 function ProgramInner({ base, data, reload }) {
   const [running, setRunning] = useState(false)
-  const [letter, setLetter] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [party, setParty] = useState(data.stage === 'passed' || data.stage === 'completed')
@@ -260,7 +246,6 @@ function ProgramInner({ base, data, reload }) {
   }
   if (running) return <McqRunner base={base} onExit={exit} />
   const waiting = !!t.retry_after
-  const hasLetter = !!data.offer && ['offer_sent', 'training', 'working', 'submitted', 'completed'].includes(data.stage)
   return (
     <>
       {party && <Confetti />}
@@ -313,7 +298,6 @@ function ProgramInner({ base, data, reload }) {
           {error && <div className="gz-err" role="alert">{error}</div>}
           <div className="ux-row" style={{ marginTop: 0 }}>
             <button className="gz-btn" disabled={busy} onClick={accept}>Accept & start training 📚</button>
-            <button className="gz-btn ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,.5)', background: 'transparent' }} onClick={() => setLetter(true)}>View letter</button>
           </div>
         </div>
       )}
@@ -321,9 +305,6 @@ function ProgramInner({ base, data, reload }) {
       {data.stage === 'training' && data.training && <Training base={base} data={data} reload={reload} onUnlocked={() => setParty(true)} />}
       {(data.stage === 'working' || data.stage === 'submitted') && <Project base={base} data={data} reload={reload} />}
       {data.stage === 'completed' && <Certificate data={data} />}
-
-      {hasLetter && <button className="gz-btn ghost sm" style={{ marginTop: 6 }} onClick={() => setLetter(true)}>📄 View offer letter</button>}
-      {letter && data.offer && <LetterModal offer={data.offer} internship={data.internship} onClose={() => setLetter(false)} />}
     </>
   )
 }

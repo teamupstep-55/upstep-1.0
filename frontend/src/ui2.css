@@ -39,7 +39,7 @@ html[data-theme="dark"] .ux-top .brand svg rect { fill: #eef1fa; } html[data-the
 .ux-ic { width: 44px; height: 44px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; color: var(--ink); cursor: pointer; }
 .ux-main { max-width: 1040px; margin: 0 auto; padding: 8px 18px 0; }
 .ux-main.narrow { max-width: 560px; }
-.ux-main > * { animation: ux-up .5s both; } .ux-main > *:nth-child(2) { animation-delay: .07s; } .ux-main > *:nth-child(3) { animation-delay: .14s; } .ux-main > *:nth-child(4) { animation-delay: .21s; }
+.ux-main > * { animation: ux-up .5s backwards; } .ux-main > *:nth-child(2) { animation-delay: .07s; } .ux-main > *:nth-child(3) { animation-delay: .14s; } .ux-main > *:nth-child(4) { animation-delay: .21s; }
 .ux-foot { max-width: 1040px; margin: 40px auto 0; padding: 0 18px; color: var(--mute); font-size: 14px; display: grid; gap: 8px; }
 .ux-foot a { color: var(--mute); } .ux-foot .links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 @media (min-width: 821px) { .ux-nav { display: flex; } .ux { padding-bottom: 40px; } }
@@ -74,7 +74,7 @@ html[data-theme="dark"] .ux-top .brand svg rect { fill: #eef1fa; } html[data-the
 .gz-ring .fg { stroke: var(--acc); } .gz-ring.urgent .fg { stroke: var(--red); }
 .gz-drop { background: var(--sky); border-color: var(--acc); } .gz-score { color: var(--acc); }
 .gz-err { background: #d6323f1f; color: var(--red); } html[data-theme="light"] .gz-err, :root:not([data-theme="dark"]) .gz-err { color: #b02334; }
-.gz-ov { background: rgba(8, 12, 26, .65); }
+.gz-ov { background: rgba(8, 12, 26, .65); z-index: 200; }
 .gz-av { background: linear-gradient(135deg, var(--acc), var(--acc2)); }
 .gz-who .gz-btn.ghost { min-height: 40px; }
 .gz-top { display: none; }                                   /* replaced by the shared top bar */
