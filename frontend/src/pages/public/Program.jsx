@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { Loading } from '../../components/ui'
-import { TrainingRing } from './TrainingUi'
 
 // The 7 steps of the programme. stepIndex = the step the intern is on now (everything before it is done; 7 = all done).
 const STEPS = ['Apply', 'Online assessment', 'Qualification result', 'Offer letter', 'Training', 'Real-time project', 'Completion certificate']
@@ -127,88 +126,314 @@ function JourneyBar({ idx }) {
   )
 }
 
-// ------------------------------------------------------------------ training: weeks unlock in order; the last one opens the project
-function Training({ base, data, reload, onUnlocked }) {
-  const t = data.training
-  const current = t.weeks.findIndex((w) => w.state === 'open')
-  const [open, setOpen] = useState(current < 0 ? 0 : current)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const finish = async (w) => {
-    if (!window.confirm(`Mark week ${w.n} (${w.title}) as complete?`)) return
-    setBusy(true); setError('')
-    try {
-      const r = await api(`${base}/training/complete`, { method: 'POST', body: { week: w.n } })
-      if (r.unlocked) onUnlocked()
-      reload()
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
-  }
-  return (
-    <>
-      <div className="gz-card">
-        <div className="gz-sec"><h2>📚 Your training</h2><span className="gz-chip">{t.done} of {t.total} weeks</span></div>
-        <TrainingRing done={t.done} total={t.total} />
-        <p className="gz-muted" style={{ textAlign: 'center', margin: 0 }}>{t.done < t.total ? 'Finish every week to unlock your real-time project.' : 'Training complete. Your project is open.'}</p>
-      </div>
-      {error && <div className="gz-err" role="alert">{error}</div>}
-      {t.weeks.map((w, i) => (
-        <div key={w.n} className={`ux-wk ${open === i ? 'on' : ''} ${w.state}`} role="group" aria-label={`Week ${w.n}`}>
-          <div className="hd" role="button" tabIndex={0} aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(open === i ? -1 : i))}>
-            <div><b>Week {w.n}</b><em>{w.title}</em></div>
-            <span className="st">{w.state === 'done' ? '✓ Done' : w.state === 'open' ? 'In progress' : '🔒 Locked'}</span>
-          </div>
-          <div className="x"><div>
-            {w.text}
-            <ul>{w.items.map((it) => <li key={it}>{it}</li>)}</ul>
-            {w.state === 'open' && <button type="button" className="gz-btn blue" disabled={busy} onClick={() => finish(w)}>{w.n === t.total ? 'Finish training & open project 🚀' : `Mark week ${w.n} complete`}</button>}
-          </div></div>
-        </div>
-      ))}
-    </>
-  )
+// ------------------------------------------------------------------ student dashboard after accepting offer
+const parseIsoDate = (iso) => {
+  const [y, m, d] = String(iso || '').slice(0, 10).split('-').map(Number)
+  return (y && m && d) ? new Date(y, m - 1, d) : new Date()
 }
+const addDaysLocal = (dt, n) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n)
+const fmtShortDate = (dt) => dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const fmtMonthYear = (dt) => dt.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
-// ------------------------------------------------------------------ real-time project
-function Project({ base, data, reload }) {
-  const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const sub = data.submission
+export function InternWorkspace({ base, data, reload, tab, setTab }) {
+  const d = data.dashboard || {}
+  const totalDays = d.total_days || (data.timeline_months || 1) * 30
+  const currentDay = d.current_day || 1
   const cs = data.track === 'cs'
-  const daysLeft = data.internship ? Math.max(0, Math.ceil((new Date(data.internship.complete_by) - Date.now()) / 86400000)) : null
-  const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setError('')
-    try { await api(`${base}/internship/submit`, { method: 'POST', body: { github_url: url.trim() } }); setUrl(''); reload() } catch (err) { setError(err.message) } finally { setBusy(false) }
+  const startDt = useMemo(() => parseIsoDate(d.start_date), [d.start_date])
+
+  const dayList = useMemo(() => Array.from({ length: totalDays }, (_, i) => {
+    const dt = addDaysLocal(startDt, i)
+    return { dayNo: i + 1, dt, ym: `${dt.getFullYear()}-${dt.getMonth()}` }
+  }), [startDt, totalDays])
+
+  const months = useMemo(() => {
+    const map = new Map()
+    dayList.forEach((x) => {
+      if (!map.has(x.ym)) map.set(x.ym, { ym: x.ym, year: x.dt.getFullYear(), month: x.dt.getMonth(), label: fmtMonthYear(x.dt) })
+    })
+    return Array.from(map.values())
+  }, [dayList])
+
+  const currentYm = dayList[currentDay - 1]?.ym
+  const [monthIdx, setMonthIdx] = useState(() => Math.max(0, months.findIndex((m) => m.ym === currentYm)))
+  const [selectedDay, setSelectedDay] = useState(currentDay)
+  const [repoUrl, setRepoUrl] = useState(d.project_repo_url || '')
+  const [note, setNote] = useState('')
+  const [finalUrl, setFinalUrl] = useState(data.submission?.github_url || d.project_repo_url || '')
+  const [readmeOk, setReadmeOk] = useState(Boolean(d.readme_confirmed || data.submission?.readme_confirmed))
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (d.project_repo_url && !repoUrl) setRepoUrl(d.project_repo_url)
+    if ((data.submission?.github_url || d.project_repo_url) && !finalUrl) setFinalUrl(data.submission?.github_url || d.project_repo_url || '')
+  }, [d.project_repo_url, data.submission?.github_url])
+
+  const logMap = useMemo(() => {
+    const m = new Map()
+    ;(d.logs || []).forEach((l) => m.set(l.day_no, l))
+    return m
+  }, [d.logs])
+
+  const completedSet = useMemo(() => new Set(d.completed_days || []), [d.completed_days])
+  const pct = Math.round((completedSet.size / Math.max(1, totalDays)) * 100)
+  const activeMonth = months[monthIdx] || months[0]
+
+  const calendarCells = useMemo(() => {
+    if (!activeMonth) return []
+    const firstOfMonth = new Date(activeMonth.year, activeMonth.month, 1)
+    const daysInMonth = new Date(activeMonth.year, activeMonth.month + 1, 0).getDate()
+    const leadBlanks = firstOfMonth.getDay()
+    const byDate = new Map()
+    dayList.filter((x) => x.ym === activeMonth.ym).forEach((x) => byDate.set(x.dt.getDate(), x))
+    const cells = Array.from({ length: leadBlanks }, (_, i) => ({ blank: true, k: `b-${i}` }))
+    for (let dom = 1; dom <= daysInMonth; dom++) {
+      cells.push({ blank: false, dom, info: byDate.get(dom) || null, k: `d-${dom}` })
+    }
+    return cells
+  }, [activeMonth, dayList])
+
+  const toggleDay = async (dayNo) => {
+    if (dayNo > currentDay || busy) return
+    setBusy(`day-${dayNo}`); setError(''); setMsg('')
+    try {
+      await api(`${base}/internship/day`, { method: 'POST', body: { day_no: dayNo, completed: !completedSet.has(dayNo) } })
+      setSelectedDay(dayNo)
+      reload()
+    } catch (e) { setError(e.message) } finally { setBusy('') }
   }
-  return (
-    <>
-      <div className="gz-card gz-hero">
-        <div className="gz-sec"><h2>🚀 Real-time project</h2>{daysLeft != null && <span className="gz-chip">⏳ {daysLeft} days left</span>}</div>
-        {data.repo ? (
-          <>
-            <p style={{ fontWeight: 700, fontSize: '1.1rem', margin: '4px 0 10px' }}>{data.repo.title}</p>
-            <a className="gz-btn" href={data.repo.github_url} target="_blank" rel="noopener noreferrer">{cs ? 'Open repo ↗' : 'Open task ↗'}</a>
-            {data.repo.instructions && <details style={{ marginTop: 14, color: '#fff' }}><summary style={{ color: '#fff' }}>Instructions</summary><p style={{ whiteSpace: 'pre-wrap' }}>{data.repo.instructions}</p></details>}
-          </>
-        ) : <p className="sub">Your {data.timeline_months}-month project is being set up. Check back soon ⏳</p>}
-      </div>
-      <div className="gz-card">
-        <h2>{cs ? '🔗 Submit your GitHub link' : '🔗 Submit your work link'}</h2>
-        <p className="gz-muted" style={{ marginTop: 0 }}>{cs ? 'Push your finished project to GitHub, then paste the repo link here.' : 'Finish your task, then paste the link to your work here.'}</p>
-        {sub && (
-          <div className="gz-chips">
-            {sub.review_status === 'submitted' && <span className="gz-chip">⏳ Submitted, waiting for review</span>}
-            {sub.review_status === 'changes_requested' && <span className="gz-chip">✏️ Changes asked</span>}
-            <a className="gz-chip" href={sub.github_url} target="_blank" rel="noopener noreferrer">View ↗</a>
+
+  const saveRepo = async (e) => {
+    e.preventDefault()
+    setBusy('repo'); setError(''); setMsg('')
+    try {
+      await api(`${base}/internship/repo`, { method: 'POST', body: { github_url: repoUrl.trim() } })
+      setMsg('Public GitHub repo link saved!')
+      if (!finalUrl) setFinalUrl(repoUrl.trim())
+      reload()
+    } catch (e) { setError(e.message) } finally { setBusy('') }
+  }
+
+  const sendUpdate = async (e) => {
+    e.preventDefault()
+    if (!note.trim()) return
+    setBusy('note'); setError(''); setMsg('')
+    try {
+      await api(`${base}/internship/day`, { method: 'POST', body: { day_no: selectedDay, mentor_note: note.trim(), completed: completedSet.has(selectedDay) || selectedDay <= currentDay } })
+      setNote('')
+      setMsg(`Day ${selectedDay} update sent to your mentor.`)
+      reload()
+    } catch (e) { setError(e.message) } finally { setBusy('') }
+  }
+
+  const submitFinal = async (e) => {
+    e.preventDefault()
+    setBusy('final'); setError(''); setMsg('')
+    try {
+      await api(`${base}/internship/submit`, { method: 'POST', body: { github_url: finalUrl.trim(), readme_confirmed: readmeOk } })
+      setMsg('Final project submitted!')
+      reload()
+    } catch (e) { setError(e.message) } finally { setBusy('') }
+  }
+
+  const sub = data.submission
+  const canSubmit = Boolean(d.final_unlocked || sub?.review_status === 'changes_requested')
+  const selectedDt = addDaysLocal(startDt, selectedDay - 1)
+  const sentNotes = (d.logs || []).filter((l) => l.mentor_note).slice().reverse()
+  const helpEmail = d.help_email || 'team.upstep@gmail.com'
+
+  if (data.stage === 'completed') {
+    return (
+      <>
+        <div className="page-head"><div><h1>Internship Complete</h1><p>{data.role} · {data.timeline_months} month{data.timeline_months > 1 ? 's' : ''}</p></div></div>
+        <Certificate data={data} />
+      </>
+    )
+  }
+
+  const calendarBox = (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 10 }}>
+        <h3 style={{ margin: 0 }}>Progress Calendar</h3>
+        {activeMonth && (
+          <div className="ux-cal-nav">
+            {months.length > 1 && <button type="button" className="ux-cal-btn" disabled={monthIdx === 0} onClick={() => setMonthIdx((i) => i - 1)} aria-label="Previous month">‹</button>}
+            <span>{activeMonth.label}</span>
+            {months.length > 1 && <button type="button" className="ux-cal-btn" disabled={monthIdx >= months.length - 1} onClick={() => setMonthIdx((i) => i + 1)} aria-label="Next month">›</button>}
           </div>
         )}
-        {sub?.review_note && <p className="gz-muted"><b>Reviewer:</b> {sub.review_note}</p>}
-        {error && <div className="gz-err" role="alert">{error}</div>}
-        <form onSubmit={submit} style={{ display: 'grid', gap: 10 }}>
-          <input className="gz-input" type="url" required maxLength={300} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={cs ? 'https://github.com/you/project' : 'Paste your Drive / Docs / GitHub link'} aria-label="Link to your work" />
-          <button className="gz-btn blue" disabled={busy || !url.trim()}>{sub ? 'Update link' : 'Submit project 🚀'}</button>
-        </form>
       </div>
+      <div className="ux-cal-wk">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <span key={i}>{w}</span>)}</div>
+      <div className="ux-cal-grid">
+        {calendarCells.map((c) => {
+          if (c.blank) return <div key={c.k} className="ux-cal-cell empty" />
+          const info = c.info
+          if (!info) return <div key={c.k} className="ux-cal-cell out"><span>{c.dom}</span></div>
+          const done = completedSet.has(info.dayNo)
+          const locked = info.dayNo > currentDay
+          const active = selectedDay === info.dayNo
+          return (
+            <div
+              key={c.k}
+              className={`ux-cal-cell in ${done ? 'done' : ''} ${locked ? 'locked' : ''} ${active ? 'sel' : ''}`}
+              onClick={() => !locked && setSelectedDay(info.dayNo)}
+              title={locked ? `Unlocks Day ${info.dayNo}` : `Day ${info.dayNo} (${fmtShortDate(info.dt)})`}
+            >
+              <div className="ux-cal-top">
+                <b>{c.dom}</b>
+                <input
+                  type="checkbox"
+                  checked={done}
+                  disabled={locked || busy === `day-${info.dayNo}`}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => toggleDay(info.dayNo)}
+                  aria-label={`Mark Day ${info.dayNo} completed`}
+                />
+              </div>
+              <small>D{info.dayNo}{logMap.get(info.dayNo)?.mentor_note ? '·💬' : ''}</small>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  const repoSetupBox = (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 12 }}>
+        <h3 style={{ margin: 0 }}>Day 1 · GitHub Setup & Tasks</h3>
+        {d.project_repo_url ? <a className="badge green" href={d.project_repo_url} target="_blank" rel="noopener noreferrer">Repo Saved ↗</a> : <span className="badge blue">Day 1</span>}
+      </div>
+      <div className="ux-step-pills">
+        <a href="https://github.com/new" target="_blank" rel="noopener noreferrer" className="ux-step-pill">1. Create public repo ↗</a>
+        <span className="ux-step-pill">2. Share link below</span>
+        <span className="ux-step-pill">3. Understand tasks</span>
+      </div>
+      {data.repo && (
+        <details className="alert info" style={{ marginBottom: 12 }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tasks: {data.repo.title}</summary>
+          <div style={{ marginTop: 6 }}><a href={data.repo.github_url} target="_blank" rel="noopener noreferrer">{data.repo.github_url}</a></div>
+          {data.repo.instructions && <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{data.repo.instructions}</p>}
+        </details>
+      )}
+      <form onSubmit={saveRepo} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <input className="input" style={{ flex: '1 1 240px' }} type="url" required maxLength={300} value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder={cs ? 'https://github.com/username/repo' : 'Paste project link'} aria-label="Day 1 Public GitHub Repo Link" />
+        <button className="btn" disabled={busy === 'repo' || !repoUrl.trim()}>{d.project_repo_url ? 'Update' : 'Share link'}</button>
+      </form>
+    </div>
+  )
+
+  const mentorBox = (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 10 }}>
+        <h3 style={{ margin: 0 }}>Message Mentor · Day {selectedDay}</h3>
+        <div className="row" style={{ gap: 8 }}>
+          <select className="input" style={{ width: 'auto', minHeight: 36, padding: '4px 10px', fontSize: '0.88rem' }} value={selectedDay} onChange={(e) => setSelectedDay(Number(e.target.value))} aria-label="Select day">
+            {Array.from({ length: currentDay }, (_, i) => i + 1).reverse().map((dn) => (
+              <option key={dn} value={dn}>Day {dn} ({fmtShortDate(addDaysLocal(startDt, dn - 1))})</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <form onSubmit={sendUpdate} style={{ display: 'grid', gap: 10 }}>
+        <textarea className="input" style={{ minHeight: 74 }} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Day ${selectedDay} update for mentor...`} aria-label="Daily mentor update message" />
+        <div><button className="btn sm" disabled={busy === 'note' || !note.trim()}>Send update</button></div>
+      </form>
+      {sentNotes.length > 0 && (
+        <div className="ux-log-list" style={{ marginTop: 12 }}>
+          {sentNotes.slice(0, tab === 'mentor' ? 20 : 3).map((l) => (
+            <div key={l.day_no} className="ux-log-item"><b>D{l.day_no}:</b> <span>{l.mentor_note}</span></div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
+  const finalBox = (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 10 }}>
+        <h3 style={{ margin: 0 }}>Final Submission · Day {totalDays}</h3>
+        {sub ? <span className={`badge ${sub.review_status === 'approved' ? 'green' : sub.review_status === 'changes_requested' ? 'red' : 'blue'}`}>{sub.review_status.replace('_', ' ')}</span>
+          : !canSubmit ? <span className="badge gold">Opens {fmtShortDate(parseIsoDate(d.end_date))}</span>
+            : <span className="badge green">Open</span>}
+      </div>
+      {sub && <p className="small" style={{ margin: '0 0 8px' }}><a href={sub.github_url} target="_blank" rel="noopener noreferrer">{sub.github_url}</a></p>}
+      {sub?.review_note && <p className="small"><b>Reviewer:</b> {sub.review_note}</p>}
+      <form onSubmit={submitFinal} style={{ display: 'grid', gap: 10 }}>
+        <input className="input" type="url" required maxLength={300} value={finalUrl} onChange={(e) => setFinalUrl(e.target.value)} disabled={!canSubmit} placeholder={cs ? 'https://github.com/username/final-repo' : 'Final project link'} aria-label="Final submission GitHub link" />
+        <label className="ux-readme-chk">
+          <input type="checkbox" checked={readmeOk} disabled={!canSubmit} onChange={(e) => setReadmeOk(e.target.checked)} />
+          <span>Public repo includes a proper <b>README.md</b></span>
+        </label>
+        <div><button className="btn gold sm" disabled={!canSubmit || !readmeOk || !finalUrl.trim() || busy === 'final'}>{sub ? 'Update submission' : 'Submit final repo'}</button></div>
+      </form>
+    </div>
+  )
+
+  const helpBox = (
+    <div className="box">
+      <h3>Help & Support</h3>
+      <p>Email <a href={`mailto:${helpEmail}`}><b>{helpEmail}</b></a> for help.</p>
+      {setTab && <button type="button" className="btn ghost sm" onClick={() => setTab('overview')}>Back to overview</button>}
+    </div>
+  )
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>{data.role}</h1>
+          <p>{data.timeline_months} month{data.timeline_months > 1 ? 's' : ''} · {fmtShortDate(startDt)} – {fmtShortDate(parseIsoDate(d.end_date))}</p>
+        </div>
+        <span className="badge blue">Day {currentDay} / {totalDays}</span>
+      </div>
+
+      <div className="journey">
+        <div className="top">
+          <h2>Day {currentDay} of {totalDays}</h2>
+          <span className="sub">{completedSet.size}/{totalDays} completed ({pct}%)</span>
+        </div>
+        <div className="ux-daybar" aria-label={`${pct}% completed`}><i style={{ width: `${pct}%` }} /></div>
+      </div>
+
+      {error && <div className="alert err" role="alert">{error}</div>}
+      {msg && <div className="alert ok" role="status">{msg}</div>}
+
+      {tab === 'overview' && (
+        <div className="cols">
+          <div className="box">
+            <div className="head" style={{ marginBottom: 14 }}>
+              <h3 style={{ margin: 0 }}>Today · Day {currentDay}</h3>
+              <span className="badge blue">{fmtShortDate(addDaysLocal(startDt, currentDay - 1))}</span>
+            </div>
+            <ul className="list">
+              <li>
+                <div><div className="t">Day 1 · GitHub Setup</div><span className="small muted">{d.project_repo_url ? 'Public repo linked' : 'Create public repo & share link'}</span></div>
+                {setTab ? <button type="button" className="btn sm" onClick={() => setTab('day1')}>{d.project_repo_url ? 'View' : 'Start'}</button> : null}
+              </li>
+              <li>
+                <div><div className="t">Daily Update · Day {selectedDay}</div><span className="small muted">{logMap.get(selectedDay)?.mentor_note ? 'Sent for this day' : 'Message your mentor'}</span></div>
+                {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('mentor')}>Message</button> : null}
+              </li>
+              <li>
+                <div><div className="t">Final Submission</div><span className="small muted">{sub ? sub.review_status.replace('_', ' ') : `Opens Day ${totalDays} (${fmtShortDate(parseIsoDate(d.end_date))})`}</span></div>
+                {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('submit')}>Open</button> : null}
+              </li>
+            </ul>
+          </div>
+          <div>{calendarBox}</div>
+        </div>
+      )}
+      {tab === 'day1' && repoSetupBox}
+      {tab === 'mentor' && mentorBox}
+      {tab === 'submit' && finalBox}
+      {tab === 'help' && helpBox}
+
+      <p className="small muted" style={{ marginTop: 18 }}>
+        Need help? Contact <a href={`mailto:${helpEmail}`}>{helpEmail}</a>
+      </p>
     </>
   )
 }
@@ -240,7 +465,6 @@ function ProgramInner({ base, data, reload }) {
   const idx = data.rejected ? 1 : stepIndex(data.stage)
   const exit = () => { setRunning(false); reload() }
   const accept = async () => {
-    if (!window.confirm(`Accept the offer and start your ${data.timeline_months}-month internship training now?`)) return
     setBusy(true); setError('')
     try { await api(`${base}/internship/start`, { method: 'POST' }); setParty(true); reload() } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
@@ -250,7 +474,7 @@ function ProgramInner({ base, data, reload }) {
     <>
       {party && <Confetti />}
       <JourneyBar idx={idx} />
-      {(data.pipeline === 'shortlisted' || data.pipeline === 'interview_scheduled') && data.stage !== 'offer_sent' && (
+      {(data.pipeline === 'shortlisted' || data.pipeline === 'interview_scheduled') && !['offer_sent', 'training', 'working', 'submitted', 'completed'].includes(data.stage) && (
         <div className="gz-card" style={{ background: '#f0fdf4', border: '1px solid #86efac', color: '#14532d' }}>
           <h2 style={{ margin: '0 0 6px' }}>🎉 You have been shortlisted!</h2>
           <p style={{ margin: 0 }}>
@@ -302,9 +526,9 @@ function ProgramInner({ base, data, reload }) {
         </div>
       )}
 
-      {data.stage === 'training' && data.training && <Training base={base} data={data} reload={reload} onUnlocked={() => setParty(true)} />}
-      {(data.stage === 'working' || data.stage === 'submitted') && <Project base={base} data={data} reload={reload} />}
-      {data.stage === 'completed' && <Certificate data={data} />}
+      {['training', 'working', 'submitted', 'completed'].includes(data.stage) && (
+        <InternWorkspace base={base} data={data} reload={reload} tab="overview" />
+      )}
     </>
   )
 }

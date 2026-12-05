@@ -1,17 +1,67 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth'
+import { Brand } from '../../components/Brand'
 import { Loading, useFetch } from '../../components/ui'
 import { usePageTitle } from '../../components/Public'
 import { UxPage } from '../../components/UxShell'
 import InstallApp from '../../components/InstallApp'
-import Program from './Program'
+import Program, { InternWorkspace } from './Program'
 
-// The applicant's / intern's own dashboard (after signing in): the whole journey on one screen, one next step at a time.
+const INTERN_TABS = [
+  ['overview', 'Overview & Calendar'],
+  ['day1', 'Day 1 · GitHub Setup'],
+  ['mentor', 'Message Mentor'],
+  ['submit', 'Final Submission'],
+  ['help', 'Help & Support'],
+]
+
+// The applicant's / intern's own dashboard (after signing in): pre-accept uses the focused flow; post-accept opens a full-page sidebar workspace.
 export default function Me() {
   usePageTitle('My dashboard')
   const { user, logout } = useAuth()
   const st = useFetch('/applicant/me/program')
+  const [tab, setTab] = useState('overview')
   const d = st.data
+
+  if (d?.enabled && ['training', 'working', 'submitted', 'completed'].includes(d.stage)) {
+    return (
+      <div className="app">
+        <aside className="side">
+          <Brand />
+          <nav aria-label="Internship workspace">
+            {INTERN_TABS.map(([k, label]) => (
+              <a key={k} href={`#${k}`} className={`nl ${tab === k ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setTab(k) }}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="who">
+            <div>
+              <b>{user.name}</b>
+              <span>{d.role} · {d.timeline_months} mo</span>
+            </div>
+            <button onClick={logout}>Sign out</button>
+          </div>
+        </aside>
+        <header className="m-top">
+          <Brand />
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn ghost sm" onClick={logout}>Sign out</button>
+          </div>
+        </header>
+        <main className="main">
+          <div className="tabs ux-mob-tabs" role="tablist" aria-label="Workspace sections">
+            {INTERN_TABS.map(([k, label]) => (
+              <button key={k} type="button" className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{label}</button>
+            ))}
+          </div>
+          <InternWorkspace base="/applicant/me" data={d} reload={st.reload} tab={tab} setTab={setTab} />
+        </main>
+      </div>
+    )
+  }
+
   return (
     <UxPage narrow>
       <div className="ux-hello">

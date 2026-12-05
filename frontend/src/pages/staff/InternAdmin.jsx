@@ -59,7 +59,7 @@ export default function InternAdmin() {
                       <td><Badge tone={(STAGE[c.mcq_stage] || [])[1]}>{(STAGE[c.mcq_stage] || [c.mcq_stage])[0]}</Badge>{c.mcq_retry_after && <div className="small muted">retry {fmtDateTime(c.mcq_retry_after)}</div>}</td>
                       <td>{c.mcq_attempts_used}/3</td><td>{c.best_score == null ? '–' : `${c.best_score}/30`}</td>
                       <td className="small">{c.offer_sent_at ? `sent ${fmtDate(c.offer_sent_at)}` : c.offer_due_at ? `due ${fmtDateTime(c.offer_due_at)}` : '–'}</td>
-                      <td className="small">{c.internship_started_at ? `${c.weeks_done} week${Number(c.weeks_done) === 1 ? '' : 's'} done` : '–'}</td>
+                      <td className="small">{c.internship_started_at ? `${c.days_done || 0} days done` : '–'}{c.project_repo_url && <div><a href={c.project_repo_url} target="_blank" rel="noopener noreferrer">Repo ↗</a></div>}</td>
                       <td className="small">{c.cert_no ? <a href={`/certificate/${c.cert_no}`} target="_blank" rel="noopener noreferrer">{c.cert_no}</a> : '–'}</td></tr>
                   ))}</tbody></table></div>
               )}

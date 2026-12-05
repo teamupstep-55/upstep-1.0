@@ -37,7 +37,8 @@ def ensure_schema(app):
     startup and, only if something is missing, runs the (idempotent) migration files. Set AUTO_MIGRATE=0 to switch it off."""
     try:
         db.one("select track, requires_test from open_roles limit 1")
-        db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at from applications limit 1")
+        db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at, project_repo_url from applications limit 1")
+        db.one("select application_id from intern_daily_logs limit 1")
         if (db.one("select count(*) c from mcq_questions")["c"] == 0
                 or db.one("select count(*) c from mcq_questions where topic='python_basics'")["c"] < 60
                 or db.one("select count(*) c from mcq_questions where topic='fullstack'")["c"] < 40):
@@ -46,7 +47,7 @@ def ensure_schema(app):
         return
     except Exception as e:                                      # noqa: BLE001
         app.logger.warning("Database schema is behind (%s). Applying migrations.", e)
-    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql"):
+    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql", "migration_intern_dashboard.sql"):
         try:
             db.apply_sql_file(os.path.join(HERE, "..", "supabase", name))
             app.logger.info("Applied %s", name)

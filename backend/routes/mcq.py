@@ -268,10 +268,31 @@ def _program(a):
                            "weeks": [{"n": i, "title": w["title"], "text": w["text"], "items": w["items"], "done_at": done.get(i),
                                       "state": "done" if i in done else ("open" if stage == "training" and i == len(done) + 1 else "locked")}
                                      for i, w in enumerate(weeks, 1)]}
+        start_dt, end_dt, total_days, current_day = _internship_span(a)
+        logs = db.q("select day_no, completed, mentor_note, updated_at from intern_daily_logs where application_id=%s order by day_no", (a["id"],)) or []
+        completed_days = [r["day_no"] for r in logs if r.get("completed")]
+        uid = a.get("user_id") or a.get("applicant_user_id")
+        mentor = db.one("select m.name from users u join users m on m.id=u.mentor_id where u.id=%s", (uid,)) if uid else None
+        sub_row = db.one("select github_url, submitted_at, review_status, review_note, readme_confirmed from repo_submissions where application_id=%s", (a["id"],)) if stage in ("working", "submitted", "completed") else None
+        out["dashboard"] = {
+            "start_date": start_dt.isoformat(),
+            "end_date": end_dt.isoformat(),
+            "total_days": total_days,
+            "current_day": current_day,
+            "completed_days": completed_days,
+            "completed_count": len(completed_days),
+            "logs": logs,
+            "project_repo_url": a.get("project_repo_url"),
+            "project_repo_saved_at": a.get("project_repo_saved_at"),
+            "final_unlocked": current_day >= total_days or stage in ("submitted", "completed"),
+            "readme_confirmed": bool((sub_row or {}).get("readme_confirmed")),
+            "help_email": "team.upstep@gmail.com",
+            "mentor_name": mentor["name"] if mentor else None,
+        }
     if stage in ("working", "submitted", "completed"):
         repo = db.one("select title, github_url, instructions from internship_repos where track=%s and timeline_months=%s and active", (a["track"], a["timeline_months"]))
         out["repo"] = repo                                   # ONLY the repo for this person's own timeline
-        out["submission"] = db.one("select github_url, submitted_at, review_status, review_note from repo_submissions where application_id=%s", (a["id"],))
+        out["submission"] = db.one("select github_url, submitted_at, review_status, review_note, readme_confirmed from repo_submissions where application_id=%s", (a["id"],))
     if stage == "completed":
         out["certificate"] = db.one("select cert_no, issued_at, revoked_at from intern_certificates where application_id=%s", (a["id"],))
         out["completed_at"] = a["completed_at"]
@@ -407,23 +428,129 @@ def complete_week(token):
     return jsonify(ok=True, unlocked=unlocked)
 
 
+def _internship_span(a):
+    tz = current_app.config["TZ"]
+    months = int(a.get("timeline_months") or 1)
+    started = a.get("internship_started_at") or _now()
+    start_dt = started.astimezone(tz).date() if hasattr(started, "astimezone") else started
+    end_dt = add_months(start_dt, months)
+    total_days = max(1, (end_dt - start_dt).days)
+    today_dt = _now().astimezone(tz).date()
+    current_day = min(total_days, max(1, (today_dt - start_dt).days + 1))
+    return start_dt, end_dt, total_days, current_day
+
+
+@bp.post("/<token>/internship/repo")
+@bp.post("/me/internship/repo", defaults={"token": None})
+def save_project_repo(token):
+    """Save the Day-1 GitHub repository link right after accepting the offer."""
+    a = _load(token)
+    if a["mcq_stage"] not in ("training", "working", "submitted"):
+        bad("Accept the offer first.", 409)
+    url = str((request.get_json(silent=True) or {}).get("github_url") or "").strip()
+    if not valid_link(a["track"], url):
+        bad("Paste the link of your GitHub repository, for example https://github.com/your-name/your-project" if a["track"] == "cs"
+            else "Paste a link to your work: GitHub, Google Drive / Docs / Sheets, OneDrive, Notion, Dropbox or Canva.")
+    db.run("update applications set project_repo_url=%s, project_repo_saved_at=now() where id=%s", (url, a["id"]))
+    services.log_auto("repo_linked", f"{a['name']} saved Day-1 repo {url}", "application", a["id"])
+    return jsonify(ok=True, project_repo_url=url)
+
+
+@bp.post("/<token>/internship/day")
+@bp.post("/me/internship/day", defaults={"token": None})
+def save_daily_progress(token):
+    """Toggle daily completion checkbox and/or send a daily progress message to mentor."""
+    a = _load(token)
+    if a["mcq_stage"] not in ("training", "working", "submitted"):
+        bad("Accept the offer first.", 409)
+    body = request.get_json(silent=True) or {}
+    try:
+        day_no = int(body.get("day_no"))
+    except (TypeError, ValueError):
+        bad("Choose a valid day.")
+    _, _, total_days, current_day = _internship_span(a)
+    if day_no < 1 or day_no > total_days:
+        bad("Invalid day number.")
+    if day_no > current_day:
+        bad("You can only mark or update days up to today.", 409)
+
+    has_completed = "completed" in body
+    completed = bool(body.get("completed")) if has_completed else None
+    has_note = "mentor_note" in body
+    note = str(body.get("mentor_note") or "").strip()[:1500] if has_note else None
+    if has_note and not note:
+        bad("Write a short update message for your mentor before sending.")
+
+    existing = db.one("select completed, mentor_note from intern_daily_logs where application_id=%s and day_no=%s", (a["id"], day_no))
+    final_completed = completed if has_completed else (bool(existing["completed"]) if existing else True)
+    final_note = note if has_note else (existing["mentor_note"] if existing else None)
+    db.run(
+        """insert into intern_daily_logs (application_id, day_no, completed, mentor_note, updated_at)
+           values (%s,%s,%s,%s,now())
+           on conflict (application_id, day_no)
+           do update set completed=excluded.completed, mentor_note=excluded.mentor_note, updated_at=now()""",
+        (a["id"], day_no, final_completed, final_note),
+    )
+
+    if has_note and note:
+        uid = a.get("user_id") or a.get("applicant_user_id")
+        if uid:
+            try:
+                ch = db.one("select id from chat_channels where student_id=%s order by id limit 1", (uid,))
+                if ch:
+                    db.run("insert into messages (channel_id, sender_id, body) values (%s,%s,%s)",
+                           (ch["id"], uid, f"[Day {day_no} update] {note}"))
+            except Exception:
+                pass
+        try:
+            recipients = []
+            if uid:
+                m = db.one("select m.email from users u join users m on m.id=u.mentor_id where u.id=%s and m.is_active", (uid,))
+                if m and m.get("email") and not m["email"].lower().endswith((".test", "@example.com", "@example.org", "@example.net")):
+                    recipients.append(m["email"])
+            if not recipients:
+                recipients = services.admin_notification_emails()
+            co = services.company()
+            repo_line = f"Repo: {a['project_repo_url']}\n" if a.get("project_repo_url") else ""
+            for to in recipients:
+                mailer.send_mail(
+                    to,
+                    f"Day {day_no} progress update: {a['name']} - {a['role_applied']}",
+                    f"Intern: {a['name']} ({a['email']})\n"
+                    f"Role: {a['role_applied']}\n"
+                    f"Day: Day {day_no} of {total_days}\n"
+                    f"{repo_line}"
+                    f"Update: {note}\n\n- {co}",
+                )
+        except Exception:
+            pass
+        services.log_auto("daily_update", f"{a['name']} sent Day {day_no} update to mentor", "application", a["id"])
+    return jsonify(ok=True, day_no=day_no, completed=final_completed, mentor_note=final_note)
+
+
 @bp.post("/<token>/internship/submit")
 @bp.post("/me/internship/submit", defaults={"token": None})
 def submit_repo(token):
     a = _load(token)
     if a["mcq_stage"] == "completed":
         bad("Your project is already approved. Congratulations!", 409)
-    if a["mcq_stage"] == "training":
-        bad("Finish your training first. The project opens after the last week.", 409)
-    if a["mcq_stage"] not in ("working", "submitted"):
+    _, _, total_days, current_day = _internship_span(a)
+    if a["mcq_stage"] == "training" and current_day < total_days:
+        bad("Final submission opens on the last day of your internship.", 409)
+    if a["mcq_stage"] not in ("training", "working", "submitted"):
         bad("Start your internship first.", 409)
-    url = str((request.get_json(silent=True) or {}).get("github_url") or "").strip()
+    body = request.get_json(silent=True) or {}
+    if "readme_confirmed" in body and not body.get("readme_confirmed"):
+        bad("Please confirm your GitHub repository includes a proper README.md file.")
+    readme_ok = bool(body.get("readme_confirmed", False))
+    url = str(body.get("github_url") or "").strip()
     if not valid_link(a["track"], url):
         bad("Paste the link of your GitHub repository, for example https://github.com/your-name/your-project" if a["track"] == "cs"
             else "Paste a link to your work: GitHub, Google Drive / Docs / Sheets, OneDrive, Notion, Dropbox or Canva.")
     with db.tx() as t:
-        t.run("""insert into repo_submissions (application_id, github_url) values (%s,%s)
-                 on conflict (application_id) do update set github_url=excluded.github_url, submitted_at=now(), review_status='submitted', review_note=null""", (a["id"], url))
+        t.run("""insert into repo_submissions (application_id, github_url, readme_confirmed) values (%s,%s,%s)
+                 on conflict (application_id) do update set github_url=excluded.github_url, readme_confirmed=excluded.readme_confirmed,
+                 submitted_at=now(), review_status='submitted', review_note=null""", (a["id"], url, readme_ok))
         t.run("update applications set mcq_stage='submitted' where id=%s", (a["id"],))
     services.log_auto("repo_submitted", f"{a['name']} submitted {url}", "application", a["id"])
     return jsonify(ok=True)

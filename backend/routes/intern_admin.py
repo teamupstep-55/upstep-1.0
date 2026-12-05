@@ -13,12 +13,13 @@ bp = Blueprint("intern_admin", __name__, url_prefix="/api/staff/internship")
 @auth("admin")
 def overview():
     repos = db.q("select * from internship_repos order by track, timeline_months")
-    submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage,
+    submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, s.readme_confirmed, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage,
                                  (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no
                           from repo_submissions s join applications a on a.id=s.application_id order by s.submitted_at desc limit 200""")
     candidates = db.q("""select a.id, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage, a.mcq_attempts_used, a.mcq_retry_after,
-                                a.offer_due_at, a.offer_sent_at, a.internship_started_at, a.completed_at,
+                                a.offer_due_at, a.offer_sent_at, a.internship_started_at, a.completed_at, a.project_repo_url,
                                 (select count(*) from training_progress p where p.application_id=a.id) as weeks_done,
+                                (select count(*) from intern_daily_logs d where d.application_id=a.id and d.completed) as days_done,
                                 (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no,
                                 (select max(score) from mcq_attempts m where m.application_id=a.id and m.finished_at is not null) as best_score,
                                 (select count(*) from repo_submissions s where s.application_id=a.id) as submitted

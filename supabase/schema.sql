@@ -745,3 +745,19 @@ create table if not exists intern_certificates (
 
 alter table training_progress enable row level security;
 alter table intern_certificates enable row level security;
+
+-- ===== Daily intern dashboard (same as migration_intern_dashboard.sql) =====
+alter table applications add column if not exists project_repo_url text;
+alter table applications add column if not exists project_repo_saved_at timestamptz;
+alter table repo_submissions add column if not exists readme_confirmed boolean not null default false;
+
+create table if not exists intern_daily_logs (
+  application_id bigint not null references applications(id) on delete cascade,
+  day_no int not null check (day_no between 1 and 366),
+  completed boolean not null default false,
+  mentor_note text,
+  updated_at timestamptz not null default now(),
+  primary key (application_id, day_no)
+);
+
+alter table intern_daily_logs enable row level security;

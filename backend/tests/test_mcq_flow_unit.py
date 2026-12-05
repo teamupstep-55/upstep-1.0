@@ -378,3 +378,113 @@ def test_site_url_avoids_localhost_in_production_and_uses_request_host():
     app.config.update(SITE_URL="https://custom.upstep.in/", RENDER_EXTERNAL_URL="https://upstep-1-0.onrender.com", PRODUCTION=True)
     with app.app_context():
         assert services.site_url() == "https://custom.upstep.in"
+
+
+def test_intern_dashboard_repo_daily_checkbox_mentor_note_and_final_submit(monkeypatch):
+    from contextlib import contextmanager
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, SITE_URL="https://upstep.test", TZ=timezone.utc)
+    app.register_blueprint(mcq.bp)
+
+    app_state = {
+        "id": 22, "name": "Akanksha", "email": "akanksha@example.com", "phone": "9999999999",
+        "college": "COEP", "role_applied": "Full Stack Developer", "timeline_months": 1,
+        "track": "cs", "requires_test": True, "mcq_stage": "training",
+        "internship_started_at": datetime.now(timezone.utc),
+        "training_started_at": datetime.now(timezone.utc), "training_done_at": None,
+        "offer_sent_at": datetime.now(timezone.utc), "completed_at": None,
+        "mcq_attempts_used": 1, "mcq_retry_after": None, "offer_due_at": None,
+        "status": "shortlisted", "pipeline": "shortlisted", "user_id": 32, "applicant_user_id": 32,
+        "project_repo_url": None, "project_repo_saved_at": None,
+    }
+    daily_logs = {}
+    chats = []
+    sent_mails = []
+
+    class _Tx:
+        def run(self, sql, params=()):
+            if "insert into repo_submissions" in sql:
+                app_state["submitted_url"] = params[1]
+                app_state["readme_confirmed"] = params[2]
+            elif "update applications set mcq_stage='submitted'" in sql:
+                app_state["mcq_stage"] = "submitted"
+
+    @contextmanager
+    def _fake_tx():
+        yield _Tx()
+
+    def _fake_db_one(sql, params=()):
+        if "from users where id=%s and is_active" in sql:
+            return {"id": 32, "name": "Akanksha", "role": "applicant", "is_active": True}
+        if "from applications a left join open_roles" in sql:
+            return dict(app_state)
+        if "from intern_daily_logs where application_id=%s and day_no=%s" in sql:
+            return daily_logs.get(params[1])
+        if "from users u join users m on m.id=u.mentor_id where u.id=%s and m.is_active" in sql:
+            return {"email": "mentor@upstep.in"}
+        if "from users u join users m on m.id=u.mentor_id" in sql:
+            return {"name": "Prajakta"}
+        if "from chat_channels where student_id=%s" in sql:
+            return {"id": 9}
+        if "from repo_submissions" in sql:
+            return None
+        return None
+
+    def _fake_db_q(sql, params=()):
+        if "from intern_daily_logs" in sql:
+            return sorted(daily_logs.values(), key=lambda x: x["day_no"])
+        return []
+
+    def _fake_db_run(sql, params=()):
+        if "update applications set project_repo_url=%s" in sql:
+            app_state["project_repo_url"] = params[0]
+        elif "insert into intern_daily_logs" in sql:
+            _, day_no, comp, note = params
+            daily_logs[day_no] = {"day_no": day_no, "completed": comp, "mentor_note": note, "updated_at": datetime.now(timezone.utc)}
+        elif "insert into messages" in sql:
+            chats.append(params)
+
+    monkeypatch.setattr(mcq.db, "one", _fake_db_one)
+    monkeypatch.setattr(mcq.db, "q", _fake_db_q)
+    monkeypatch.setattr(mcq.db, "run", _fake_db_run)
+    monkeypatch.setattr(mcq.db, "tx", _fake_tx)
+    monkeypatch.setattr(mcq.services, "company", lambda: "UpStep")
+    monkeypatch.setattr(mcq.services, "setting", lambda k, d="": "")
+    monkeypatch.setattr(mcq.services, "log_auto", lambda *a, **kw: None)
+    monkeypatch.setattr(mcq.mailer, "send_mail", lambda to, subj, body, **kw: sent_mails.append((to, subj, body)) or "sent")
+
+    from security import ApiError, make_token
+    from flask import jsonify
+    app.register_error_handler(ApiError, lambda e: (jsonify(error=e.message), e.status))
+    with app.app_context():
+        tok = make_token({"id": 32, "role": "applicant"})
+    hdr = {"Authorization": f"Bearer {tok}"}
+    c = app.test_client()
+
+    # 1. Program returns Day 1 dashboard + help email
+    prog = c.get("/api/applicant/me/program", headers=hdr).json
+    assert prog["dashboard"]["current_day"] == 1
+    assert prog["dashboard"]["help_email"] == "team.upstep@gmail.com"
+    assert prog["dashboard"]["final_unlocked"] is False
+
+    # 2. Save Day-1 GitHub repo link
+    r_repo = c.post("/api/applicant/me/internship/repo", headers=hdr, json={"github_url": "https://github.com/akanksha/my-project"})
+    assert r_repo.status_code == 200
+    assert app_state["project_repo_url"] == "https://github.com/akanksha/my-project"
+
+    # 3. Future day checkbox is rejected, Day 1 checkbox + mentor update succeed
+    assert c.post("/api/applicant/me/internship/day", headers=hdr, json={"day_no": 2, "completed": True}).status_code == 409
+    r_day = c.post("/api/applicant/me/internship/day", headers=hdr, json={"day_no": 1, "completed": True, "mentor_note": "Set up repo and homepage"})
+    assert r_day.status_code == 200
+    assert daily_logs[1]["completed"] is True
+    assert chats and "[Day 1 update] Set up repo and homepage" in chats[0][2]
+    assert sent_mails and sent_mails[0][0] == "mentor@upstep.in"
+
+    # 4. On last day, final submission requires README confirmation and stores link
+    app_state["internship_started_at"] = datetime.now(timezone.utc) - timedelta(days=35)
+    assert c.post("/api/applicant/me/internship/submit", headers=hdr, json={"github_url": "https://github.com/akanksha/my-project", "readme_confirmed": False}).status_code == 400
+    r_sub = c.post("/api/applicant/me/internship/submit", headers=hdr, json={"github_url": "https://github.com/akanksha/my-project", "readme_confirmed": True})
+    assert r_sub.status_code == 200
+    assert app_state["mcq_stage"] == "submitted"
+    assert app_state["readme_confirmed"] is True

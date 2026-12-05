@@ -140,4 +140,34 @@
 .gz-av { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--navy), var(--blue)); color: #fff; display: grid; place-items: center; font-weight: 800; }
 .gz details summary { cursor: pointer; font-weight: 600; color: var(--navy); }
 
+/* compact daily calendar + student dashboard */
+.gz-ok-banner { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 10px 14px; border-radius: 12px; margin: 0 0 12px; font-weight: 600; font-size: .9rem; }
+.ux-daybar { height: 7px; border-radius: 99px; background: rgba(255,255,255,.24); overflow: hidden; margin-top: 8px; }
+.ux-daybar i { display: block; height: 100%; background: #fff; border-radius: 99px; transition: width .3s; }
+.ux-cal-card { padding: 14px 16px; }
+.ux-cal-nav { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; color: var(--mute); }
+.ux-cal-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-weight: 700; display: grid; place-items: center; }
+.ux-cal-btn:disabled { opacity: .4; cursor: default; }
+.ux-cal-wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: .7rem; font-weight: 700; color: var(--mute); margin-bottom: 4px; }
+.ux-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.ux-cal-cell { min-height: 38px; border-radius: 8px; padding: 3px 4px; font-size: .72rem; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid transparent; }
+.ux-cal-cell.empty { border-color: transparent; }
+.ux-cal-cell.out { color: var(--mute); opacity: .35; align-items: center; justify-content: center; }
+.ux-cal-cell.in { border-color: #d6dcee; background: #fff; color: #0f1a33; cursor: pointer; }
+.ux-cal-cell.in.done { background: #ecfdf5; border-color: #86efac; color: #14532d; }
+.ux-cal-cell.in.sel { outline: 2px solid #4338ca; outline-offset: -1px; }
+.ux-cal-cell.in.locked { opacity: .45; cursor: not-allowed; }
+.ux-cal-top { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.ux-cal-top b { font-size: .74rem; line-height: 1; }
+.ux-cal-top input { width: 13px; height: 13px; margin: 0; accent-color: #4338ca; cursor: pointer; }
+.ux-cal-cell small { font-size: .62rem; color: #566178; line-height: 1; }
+.ux-log-list { margin-top: 10px; display: grid; gap: 6px; }
+.ux-log-item { font-size: .84rem; padding: 8px 12px; border-radius: 10px; background: #eceeff; color: #0f1a33; }
+.ux-readme-chk { display: flex; align-items: center; gap: 8px; font-size: .88rem; color: #0f1a33; cursor: pointer; }
+.ux-readme-chk input { width: 16px; height: 16px; flex: none; accent-color: #4338ca; }
+.ux-step-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.ux-step-pill { padding: 6px 12px; border-radius: 99px; background: #eceeff; color: #2f2796; font-size: .82rem; font-weight: 600; text-decoration: none; }
+.ux-mob-tabs { display: none; }
+@media (max-width: 820px) { .ux-mob-tabs { display: flex; } }
+
 .gz.gz-inline { min-height: 0; background: none; }
