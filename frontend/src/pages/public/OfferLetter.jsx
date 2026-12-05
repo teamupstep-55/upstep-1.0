@@ -28,15 +28,12 @@ export default function OfferLetter({ offer, internship }) {
 
         <div className="bd">
           <div className="to">
-            To<br /><span className="n">{offer.name}</span><br />Intern applicant
-            {offer.college && <div className="row"><b>A</b><span>{offer.college}</span></div>}
-            <div className="row"><b>W</b><span>{offer.email}</span></div>
-            {offer.phone && <div className="row"><b>P</b><span>{offer.phone}</span></div>}
+            To:<br /><span className="n">{offer.name}</span>
           </div>
           <div className="meta"><span>Date: {dt(offer.issued_at)}</span><span>Ref: {offer.ref}</span></div>
           <p className="subj">Offer of Internship: {offer.role}</p>
           <p>Dear {first},</p>
-          <p>Congratulations! We are happy to offer you an internship as <b>{offer.role}</b> at <b>{L.company}</b> for <b>{months}</b>, based on your result in our online test.</p>
+          <p>Congratulations! You have been <b>shortlisted and selected</b> for an internship as <b>{offer.role}</b> at <b>{L.company}</b> for <b>{months}</b>{offer.score != null && offer.total ? <> based on your assessment result of <b>{offer.score}/{offer.total} ({((offer.score / offer.total) * 100).toFixed(1)}%)</b></> : null}.</p>
           <p>Your internship starts the day you accept this offer on your dashboard{internship ? <> and ends by <b>{dt(internship.complete_by)}</b></> : null}. Your project will be shared there. Finish it and submit your link.</p>
           <p>We look forward to working with you.</p>
         </div>

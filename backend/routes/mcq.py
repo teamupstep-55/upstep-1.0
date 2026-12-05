@@ -1,12 +1,12 @@
 """Internship journey on the applicant's dashboard (login at /me, or the private link /status/<token> from older emails):
 
-  apply (creates the login) -> online test for their field (CS or Commerce) (30 questions, 30 s each, pass at 21, 3 attempts, then a 2-day wait)
-        -> qualification result -> offer letter the next day -> accept = TRAINING (weeks unlock in order)
+  apply (creates the login) -> online test for their field (CS or Commerce) (30 questions, 20 s each, pass at 21, 2 attempts per day, then a 24-hour wait)
+        -> qualification result -> shortlist / offer letter -> accept = TRAINING (weeks unlock in order)
         -> last week done = REAL-TIME PROJECT (repo for THEIR timeline only) -> submit the link -> admin approves -> COMPLETION CERTIFICATE.
 
   mcq_stage: test_open | cooldown | passed | offer_sent | training | working | submitted | completed
 
-The clock is kept by the server: a question that is not answered within 30 s (+2 s for network lag) counts as unanswered, even if the
+The clock is kept by the server: a question that is not answered within 20 s (+2 s for network lag) counts as unanswered, even if the
 tab is closed or the browser is tampered with. Correct answers are never sent to the browser."""
 import calendar
 import random
@@ -25,11 +25,11 @@ from security import _load_user, allow, bad
 bp = Blueprint("mcq", __name__, url_prefix="/api/applicant")
 
 TOTAL_QUESTIONS = 30
-SECONDS_PER_QUESTION = 30
+SECONDS_PER_QUESTION = 20
 GRACE_SECONDS = 2
 PASS_MARK = 21
-MAX_ATTEMPTS = 3
-COOLDOWN = timedelta(days=2)                # wait after the 3rd failed attempt
+MAX_ATTEMPTS = 2
+COOLDOWN = timedelta(days=1)                # wait 24 hours after failing 2 attempts before retrying
 OFFER_DELAY = timedelta(days=1)             # offer letter arrives the day after passing
 GITHUB_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?(?:/tree/[\w./-]+)?/?$")
 COMMERCE_HOSTS = ("github.com", "drive.google.com", "docs.google.com", "onedrive.live.com", "1drv.ms", "notion.so", "notion.site", "dropbox.com", "canva.com")
@@ -107,14 +107,28 @@ def add_months(d, months):
 
 
 # ===================================================================== picking and serving questions
-def _pick_questions(t, track):
-    """30 random questions for this field, balanced by topic. Falls back to any topic of the same field if one is short."""
+def _pick_questions(t, track, role=None):
+    """30 random questions: Python and Full Stack roles draw 30 random from their dedicated banks; others draw balanced topics for their track."""
     ids = []
-    for topic, n in TRACK_QUOTAS.get(track, TRACK_QUOTAS["cs"]).items():
-        ids += [r["id"] for r in t.q("select id from mcq_questions where active and track=%s and topic=%s order by random() limit %s", (track, topic, n))]
+    r = (role or "").lower()
+    is_python_role = "python" in r
+    is_fullstack_role = ("full stack" in r) or ("fullstack" in r)
+    if is_python_role:
+        ids = [x["id"] for x in t.q(
+            "select id from mcq_questions where active and track='cs' and topic='python_basics' order by random() limit %s",
+            (TOTAL_QUESTIONS,),
+        )]
+    elif is_fullstack_role:
+        ids = [x["id"] for x in t.q(
+            "select id from mcq_questions where active and track='cs' and topic='fullstack' order by random() limit %s",
+            (TOTAL_QUESTIONS,),
+        )]
+    if len(ids) < TOTAL_QUESTIONS and not (is_python_role or is_fullstack_role):
+        for topic, n in TRACK_QUOTAS.get(track, TRACK_QUOTAS["cs"]).items():
+            ids += [x["id"] for x in t.q("select id from mcq_questions where active and track=%s and topic=%s order by random() limit %s", (track, topic, n))]
     if len(ids) < TOTAL_QUESTIONS:
         more = t.q("select id from mcq_questions where active and track=%s and id <> all(%s) order by random() limit %s", (track, ids or [0], TOTAL_QUESTIONS - len(ids)))
-        ids += [r["id"] for r in more]
+        ids += [x["id"] for x in more]
     if len(ids) < TOTAL_QUESTIONS:
         bad("The question bank is not ready yet. Please try again later.", 503)
     random.shuffle(ids)
@@ -151,25 +165,23 @@ def _finish(t, a, att):
     t.run("update mcq_attempts set finished_at=now(), score=%s, passed=%s where id=%s", (score, passed, att["id"]))
     used = a["mcq_attempts_used"]
     result = {"finished": True, "score": score, "total": len(att["question_ids"]), "pass_mark": PASS_MARK, "passed": passed,
-              "attempt_no": att["attempt_no"]}
+              "attempt_no": att["attempt_no"], "cooldown_days": COOLDOWN.days}
     co, link = services.company(), dashboard_url()
     if passed:
-        due = _now() + OFFER_DELAY
-        t.run("""update applications set mcq_stage='passed', offer_due_at=%s, mcq_retry_after=null, pipeline='test_taken', status='test_taken',
-                 auto_note=%s where id=%s""", (due, f"MCQ test passed: {score}/{len(att['question_ids'])} (attempt {att['attempt_no']})", a["id"]))
-        result.update(offer_due_at=due)
+        t.run("""update applications set mcq_stage='passed', offer_due_at=null, mcq_retry_after=null, pipeline='test_taken', status='test_taken',
+                 auto_note=%s where id=%s""", (f"MCQ test passed: {score}/{len(att['question_ids'])} (attempt {att['attempt_no']})", a["id"]))
         mail = (f"You passed the test – {co}",
-                f"Hi {a['name']},\n\nCongratulations! You scored {score}/{result['total']} and passed the test for {a['role_applied']}.\n\n"
-                f"Your offer letter for the {a['timeline_months']}-month internship will be on your dashboard tomorrow, and we will email you when it is ready.\n"
+                f"Hi {a['name']},\n\nCongratulations! You scored {score}/{result['total']} and passed the assessment for {a['role_applied']}.\n\n"
+                f"Our team is reviewing your score for shortlisting and will update you soon.\n"
                 f"Your dashboard: {link}\n\n– {co}")
     elif used >= MAX_ATTEMPTS:
         retry = _now() + COOLDOWN
-        t.run("update applications set mcq_stage='cooldown', mcq_retry_after=%s, auto_note=%s where id=%s",
-              (retry, f"MCQ test: {score}/{result['total']} on attempt {att['attempt_no']}; all {MAX_ATTEMPTS} attempts used", a["id"]))
+        t.run("""update applications set status='rejected', pipeline='rejected', mcq_stage='cooldown', mcq_retry_after=%s, auto_note=%s where id=%s""",
+              (retry, f"MCQ test failed: {score}/{result['total']} on attempt {att['attempt_no']}; retry opens in 1 day", a["id"]))
         result.update(attempts_left=0, retry_after=retry)
         mail = (f"Test result – {co}",
-                f"Hi {a['name']},\n\nYou scored {score}/{result['total']}; the pass mark is {PASS_MARK}. You have used all {MAX_ATTEMPTS} attempts.\n"
-                f"You can try again after {_fmt(retry)}. Revise the basics and come back stronger.\n{link}\n\n– {co}")
+                f"Hi {a['name']},\n\nYou scored {score}/{result['total']}; the pass mark is {PASS_MARK}. You have used both attempts for today.\n"
+                f"You can attempt the test again after {_fmt(retry)} (24 hours). Revise the basics and try again.\n{link}\n\n– {co}")
     else:
         t.run("update applications set auto_note=%s where id=%s", (f"MCQ test: {score}/{result['total']} on attempt {att['attempt_no']}", a["id"]))
         result.update(attempts_left=MAX_ATTEMPTS - used)
@@ -180,7 +192,10 @@ def _finish(t, a, att):
 def _send(mail):
     if mail:
         try:
-            mailer.send_mail(*mail)
+            to, subj, body = mail[:3]
+            html = mail[3] if len(mail) > 3 else None
+            attachments = mail[4] if len(mail) > 4 else None
+            mailer.send_mail(to, subj, body, attachments=attachments, html=html)
         except Exception:                                # noqa: BLE001 - never lose a test result because email failed
             pass
 
@@ -194,9 +209,9 @@ def release_offer(a):
     if not got:
         return db.one("select * from applications where id=%s", (a["id"],))
     co = services.company()
-    _send((a["email"], f"Your internship offer letter – {co}",
-           f"Hi {a['name']},\n\nCongratulations again! Your offer letter for the {got['timeline_months']}-month {a['role_applied']} internship is ready on your dashboard.\n"
-           f"Sign in to open it, accept it and start your internship: {dashboard_url()}\n\n– {co}"))
+    marks = services.latest_marks(a["id"], db_mod=db)
+    subj, body, html, attachments = services.build_offer_letter_email(got, co=co, marks=marks, subject=f"Your internship offer letter – {co}")
+    _send((a["email"], subj, body, html, attachments))
     services.log_auto("offer_letter", f"Offer letter released to {a['name']} ({got['timeline_months']} months)", "application", a["id"])
     return got
 
@@ -224,7 +239,8 @@ def _program(a):
     history = db.q("select attempt_no, score, passed, finished_at from mcq_attempts where application_id=%s and finished_at is not null order by id", (a["id"],))
     stage = a["mcq_stage"]
     out = {"enabled": True, "track": a["track"], "role": a["role_applied"], "timeline_months": a["timeline_months"], "stage": stage,
-           "rejected": a["pipeline"] == "rejected",
+           "status": a.get("status"), "pipeline": a.get("pipeline"),
+           "rejected": a["pipeline"] == "rejected" and stage != "cooldown",
            "test": {"total": TOTAL_QUESTIONS, "seconds_per_question": SECONDS_PER_QUESTION, "pass_mark": PASS_MARK, "max_attempts": MAX_ATTEMPTS,
                     "cooldown_days": COOLDOWN.days, "attempts_used": used, "attempts_left": max(0, MAX_ATTEMPTS - used) if not waiting else 0,
                     "retry_after": retry if waiting else None, "in_progress": bool(open_att),
@@ -234,8 +250,11 @@ def _program(a):
         out["offer_due_at"] = a["offer_due_at"]
     if stage in ("offer_sent", "training", "working", "submitted", "completed"):
         start = a["internship_started_at"]
+        latest = history[-1] if history else None
         out["offer"] = {"ref": f"OFR-{a['id']:05d}", "name": a["name"], "role": a["role_applied"], "months": a["timeline_months"],
                         "issued_at": a["offer_sent_at"], "college": a["college"], "email": a["email"], "phone": a["phone"],
+                        "score": latest["score"] if latest else None, "total": TOTAL_QUESTIONS if latest else None,
+                        "shortlisted": True,
                         "letter": {"company": services.company(), "tagline": services.setting("tagline"), "email": services.setting("contact_email"),
                                    "address": services.setting("company_address"), "phone": services.setting("company_phone"),
                                    "signatory": services.setting("signatory_name") or services.company(),
@@ -274,7 +293,7 @@ def start(token):
         bad("This role does not have an online test.", 409)
     with db.tx() as t:
         a = _lock(t, a["id"])
-        if a["pipeline"] == "rejected":
+        if a["pipeline"] == "rejected" and a["mcq_stage"] != "cooldown":
             bad("This application is closed.", 409)
         if a["mcq_stage"] not in ("test_open", "cooldown"):
             bad("You have already passed the test." if a["mcq_stage"] else "The test is not open for this application.", 409)
@@ -284,12 +303,16 @@ def start(token):
             if a["mcq_retry_after"]:
                 if a["mcq_retry_after"] > _now():
                     bad("You can take the test again after " + _fmt(a["mcq_retry_after"]) + ".", 409)
-                used = 0                                         # the 2-day wait is over: a fresh set of 3 attempts
+                used = 0                                         # the 1-day wait is over: allow a fresh attempt
             if used >= MAX_ATTEMPTS:
                 bad("You have used all your attempts.", 409)
-            ids = _pick_questions(t, a["track"] or "cs")
-            att = t.one("insert into mcq_attempts (application_id, attempt_no, question_ids, question_shown_at) values (%s,%s,%s,%s) returning *", (a["id"], used + 1, ids, _now()))
-            t.run("update applications set mcq_attempts_used=%s, mcq_retry_after=null, mcq_stage='test_open' where id=%s", (used + 1, a["id"]))
+            ids = _pick_questions(t, a["track"] or "cs", role=a.get("role_applied"))
+            next_no = t.one("select coalesce(max(attempt_no), 0) + 1 as n from mcq_attempts where application_id=%s", (a["id"],))["n"]
+            att = t.one("insert into mcq_attempts (application_id, attempt_no, question_ids, question_shown_at) values (%s,%s,%s,%s) returning *", (a["id"], next_no, ids, _now()))
+            if a["pipeline"] == "rejected":
+                t.run("update applications set mcq_attempts_used=%s, mcq_retry_after=null, mcq_stage='test_open', status='new', pipeline='applied' where id=%s", (used + 1, a["id"]))
+            else:
+                t.run("update applications set mcq_attempts_used=%s, mcq_retry_after=null, mcq_stage='test_open' where id=%s", (used + 1, a["id"]))
             a["mcq_attempts_used"] = used + 1
         att = _advance_expired(t, att)
         if att["current_idx"] >= len(att["question_ids"]):
@@ -297,6 +320,10 @@ def start(token):
         else:
             return jsonify(_question_payload(t, att))
     _send(mail)
+    services.notify_admins_application(
+        a,
+        f"Given - {result['score']}/{result['total']} ({'Passed' if result['passed'] else 'Failed'})",
+    )
     return jsonify(result)
 
 
@@ -328,6 +355,10 @@ def answer(token):
             return jsonify(_question_payload(t, att))
         result, mail = _finish(t, a, att)
     _send(mail)
+    services.notify_admins_application(
+        a,
+        f"Given - {result['score']}/{result['total']} ({'Passed' if result['passed'] else 'Failed'})",
+    )
     return jsonify(result)
 
 

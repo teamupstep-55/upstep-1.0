@@ -621,6 +621,7 @@ insert into open_roles (title, track, requires_test) values ('Software Engineer 
   on conflict (title) do update set track='cs', requires_test=true, active=true;
 insert into open_roles (title, track, requires_test) values ('Commerce Intern', 'commerce', true)
   on conflict (title) do update set track='commerce', requires_test=true, active=true;
+update open_roles set track='cs', requires_test=true where lower(title) <> 'commerce intern';
 
 -- 2. What the applicant chose + where they are in the MCQ / offer / internship journey.
 alter table applications add column if not exists timeline_months int;

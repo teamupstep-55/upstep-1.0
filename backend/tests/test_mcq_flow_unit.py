@@ -1,0 +1,285 @@
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+from flask import Flask
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from routes import mcq, staff
+
+
+class _Tx:
+    def __init__(self, score):
+        self.score = score
+        self.runs = []
+
+    def one(self, sql, params=()):
+        if "count(*) c from mcq_answers" in sql:
+            return {"c": self.score}
+        return {}
+
+    def run(self, sql, params=()):
+        self.runs.append((sql, params))
+
+
+def test_pass_21_marks_awaits_admin_shortlist_and_does_not_schedule_offer(monkeypatch):
+    app = Flask(__name__)
+    app.config.update(TZ=timezone.utc)
+    monkeypatch.setattr(mcq.services, "company", lambda: "UpStep")
+    monkeypatch.setattr(mcq.services, "site_url", lambda: "https://upstep.test")
+
+    t = _Tx(score=21)
+    a = {"id": 10, "name": "Priya", "email": "priya@example.com", "role_applied": "Full Stack Developer", "timeline_months": 3, "mcq_attempts_used": 1}
+    att = {"id": 5, "attempt_no": 1, "question_ids": list(range(1, 31))}
+
+    with app.app_context():
+        result, mail = mcq._finish(t, a, att)
+
+    assert result["passed"] is True
+    assert result["score"] == 21
+    assert "offer_due_at" not in result
+    update_sql, update_params = t.runs[1]
+    assert "mcq_stage='passed'" in update_sql
+    assert "offer_due_at=null" in update_sql
+    assert "status='test_taken'" in update_sql
+    assert "pipeline='test_taken'" in update_sql
+    assert mail[0] == "priya@example.com"
+
+
+def test_fail_under_21_allows_second_attempt_then_cooldown_24h(monkeypatch):
+    app = Flask(__name__)
+    app.config.update(TZ=timezone.utc)
+    monkeypatch.setattr(mcq.services, "company", lambda: "UpStep")
+    monkeypatch.setattr(mcq.services, "site_url", lambda: "https://upstep.test")
+
+    # Attempt 1 fails: 1 attempt left today, no cooldown yet
+    t1 = _Tx(score=18)
+    a1 = {"id": 11, "name": "Rohan", "email": "rohan@example.com", "role_applied": "Frontend Developer", "timeline_months": 3, "mcq_attempts_used": 1}
+    att1 = {"id": 6, "attempt_no": 1, "question_ids": list(range(1, 31))}
+    with app.app_context():
+        res1, mail1 = mcq._finish(t1, a1, att1)
+    assert res1["passed"] is False
+    assert res1["attempts_left"] == 1
+    assert "retry_after" not in res1
+    assert mail1 is None
+
+    # Attempt 2 fails: triggers 24-hour cooldown
+    t2 = _Tx(score=20)
+    a2 = {"id": 11, "name": "Rohan", "email": "rohan@example.com", "role_applied": "Frontend Developer", "timeline_months": 3, "mcq_attempts_used": 2}
+    att2 = {"id": 7, "attempt_no": 2, "question_ids": list(range(1, 31))}
+
+    before = datetime.now(timezone.utc)
+    with app.app_context():
+        result, mail = mcq._finish(t2, a2, att2)
+
+    assert result["passed"] is False
+    assert result["score"] == 20
+    assert result["attempts_left"] == 0
+    assert result["cooldown_days"] == 1
+    assert timedelta(hours=23, minutes=59) <= (result["retry_after"] - before) <= timedelta(days=1, minutes=1)
+
+    update_sql, _ = t2.runs[1]
+    assert "status='rejected'" in update_sql
+    assert "pipeline='rejected'" in update_sql
+    assert "mcq_stage='cooldown'" in update_sql
+    assert mail[0] == "rohan@example.com"
+
+
+def test_program_cooldown_allows_retry_after_1_day(monkeypatch):
+    app = Flask(__name__)
+    app.config.update(TZ=timezone.utc)
+    monkeypatch.setattr(mcq.db, "one", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mcq.db, "q", lambda *args, **kwargs: [{"attempt_no": 1, "score": 14, "passed": False, "finished_at": datetime.now(timezone.utc)}])
+
+    base_app = {
+        "id": 12, "name": "Asha", "email": "asha@example.com", "phone": "9999999999", "college": "COEP",
+        "role_applied": "Data Analyst", "timeline_months": 3, "track": "cs", "requires_test": True,
+        "pipeline": "rejected", "mcq_stage": "cooldown", "mcq_attempts_used": 2, "offer_due_at": None,
+        "mcq_retry_after": datetime.now(timezone.utc) + timedelta(hours=12),
+    }
+
+    with app.app_context():
+        during_wait = mcq._program(dict(base_app))
+        assert during_wait["rejected"] is False
+        assert during_wait["test"]["can_start"] is False
+        assert during_wait["test"]["retry_after"] is not None
+
+        base_app["mcq_retry_after"] = datetime.now(timezone.utc) - timedelta(minutes=1)
+        after_wait = mcq._program(dict(base_app))
+        assert after_wait["rejected"] is False
+        assert after_wait["test"]["can_start"] is True
+        assert after_wait["test"]["attempts_left"] == 2
+
+
+def test_patch_application_reports_email_status_and_supports_resend(monkeypatch):
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, SITE_URL="https://upstep.test", TZ=timezone.utc)
+    app.register_blueprint(staff.bp)
+
+    row = {
+        "id": 14, "name": "Lily", "email": "lily@example.com", "role_applied": "Backend Developer (Python)",
+        "status": "shortlisted", "pipeline": "shortlisted", "mcq_stage": "passed", "timeline_months": 3, "admin_note": "",
+    }
+    sql_runs = []
+    monkeypatch.setattr(staff.db, "one", lambda sql, params=(): {"id": 1, "role": "admin", "is_active": True} if "from users" in sql else dict(row))
+    monkeypatch.setattr(staff.db, "run", lambda sql, params=(): sql_runs.append((sql, params)))
+    monkeypatch.setattr(staff, "site_settings", lambda: {"company_name": "UpStep"})
+    monkeypatch.setattr(staff.services, "log_auto", lambda *a, **kw: None)
+
+    sent = []
+    monkeypatch.setattr(staff.mailer, "send_mail", lambda to, subj, body, **kw: (sent.append((to, subj, body, kw.get("html"), kw.get("attachments"))) or "failed"))
+    monkeypatch.setattr(staff.services, "latest_marks", lambda aid, db_mod=None: {"score": 28, "total": 30, "pct": 93.33})
+
+    from security import make_token
+    with app.app_context():
+        tok = make_token({"id": 1, "role": "admin"})
+
+    c = app.test_client()
+    r = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": False},
+                headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200
+    assert r.json["email_status"] == "failed"
+    assert r.json["offer_released"] is True
+    assert "mcq_stage='offer_sent'" in sql_runs[-1][0]
+    assert len(sent) == 1
+    assert sent[0][0] == "lily@example.com"
+    assert sent[0][1].startswith("You are shortlisted")
+    assert "28/30 (93.3%)" in sent[0][2]
+    assert "shortlisted and selected" in sent[0][2]
+    assert "Actions Required:" in sent[0][2]
+    assert sent[0][3] is None
+    assert sent[0][4] and sent[0][4][0][0] == "Offer-Letter-OFR-00014.pdf"
+    assert sent[0][4][0][1] == "application/pdf"
+    assert sent[0][4][0][2].startswith(b"%PDF-")
+
+    r2 = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": True},
+                 headers={"Authorization": f"Bearer {tok}"})
+    assert r2.status_code == 200
+    assert r2.json["offer_released"] is False
+    assert "HR team will connect with you shortly regarding the interview process" in sent[1][2]
+
+
+def test_program_includes_status_and_pipeline_and_test_results_returns_mcq(monkeypatch):
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, TZ=timezone.utc)
+    app.register_blueprint(staff.bp)
+
+    monkeypatch.setattr(mcq.db, "one", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mcq.db, "q", lambda *args, **kwargs: [])
+    a = {
+        "id": 15, "name": "Ritu", "email": "ritu@example.com", "phone": "4561239870", "college": "modern",
+        "role_applied": "Full Stack Developer", "timeline_months": 3, "track": "cs", "requires_test": True,
+        "status": "shortlisted", "pipeline": "shortlisted", "mcq_stage": "test_open", "mcq_attempts_used": 0,
+        "offer_due_at": None, "mcq_retry_after": None,
+    }
+    with app.app_context():
+        prog = mcq._program(dict(a))
+    assert prog["status"] == "shortlisted"
+    assert prog["pipeline"] == "shortlisted"
+    assert prog["test"]["can_start"] is True
+
+    calls = iter([
+        [{"row_key": "mcq-1", "submission_id": 1, "application_id": 14, "score": 28, "total_marks": 30,
+          "percentage": 93.3, "passed": True, "submitted_at": "2026-12-05T06:41:00Z", "name": "Lily",
+          "email": "lily@yopmail.com", "role_applied": "Backend Developer (Python)", "pipeline": "test_taken", "status": "test_taken"}],
+        [],
+    ])
+    monkeypatch.setattr(staff.db, "one", lambda *args, **kwargs: {"id": 1, "role": "admin", "is_active": True})
+    monkeypatch.setattr(staff.db, "q", lambda *args, **kwargs: next(calls))
+
+    from security import make_token
+    with app.app_context():
+        tok = make_token({"id": 1, "role": "admin"})
+    res = app.test_client().get("/api/staff/test-results", headers={"Authorization": f"Bearer {tok}"})
+    assert res.status_code == 200
+    assert len(res.json["results"]) == 1
+    assert res.json["results"][0]["score"] == 28
+
+
+def test_python_role_picks_30_random_from_60_python_basics():
+    import mcq_bank
+    assert len(mcq_bank.PYTHON_BANK) == 60
+    rows = mcq_bank.rows_for_insert("cs")
+    py_rows = [r for r in rows if r[1] == "python_basics"]
+    assert len(py_rows) == 60
+    assert len({r[2] for r in rows}) == len(rows)
+
+    seen_sql = []
+
+    class _PickTx:
+        def q(self, sql, params=()):
+            seen_sql.append((sql, params))
+            return [{"id": i} for i in range(1, 31)]
+
+    picked = mcq._pick_questions(_PickTx(), "cs", role="Backend Developer (Python)")
+    assert len(picked) == 30
+    assert len(seen_sql) == 1
+    assert "topic='python_basics'" in seen_sql[0][0] and seen_sql[0][1] == (30,)
+
+
+def test_fullstack_role_picks_30_random_from_40_fullstack():
+    import mcq_bank
+    assert len(mcq_bank.FULLSTACK_BANK) == 40
+    all_rows = mcq_bank.rows_for_insert("cs") + mcq_bank.rows_for_insert("commerce")
+    fs_rows = [r for r in all_rows if r[1] == "fullstack"]
+    assert len(fs_rows) == 40
+    assert len({r[2] for r in all_rows}) == len(all_rows)
+
+    seen_sql = []
+
+    class _PickTx:
+        def q(self, sql, params=()):
+            seen_sql.append((sql, params))
+            return [{"id": 100 + i} for i in range(1, 31)]
+
+    picked = mcq._pick_questions(_PickTx(), "cs", role="Full Stack Developer")
+    assert len(picked) == 30
+    assert len(seen_sql) == 1
+    assert "topic='fullstack'" in seen_sql[0][0] and seen_sql[0][1] == (30,)
+
+
+def test_notify_admins_application_skips_demo_emails_and_sends_short_notice(monkeypatch):
+    import services
+    app = Flask(__name__)
+    app.config.update(SITE_URL="https://upstep.test", TZ=timezone.utc)
+    monkeypatch.setattr(services, "company", lambda: "UpStep")
+
+    sent = []
+    monkeypatch.setattr(services.mailer, "send_mail", lambda to, subj, body, **kw: sent.append((to, subj, body)) or "sent")
+
+    class _FakeDb:
+        def q(self, sql, params=()):
+            return [
+                {"email": "admin@demo.test"},
+                {"email": "admin@example.com"},
+                {"email": "realadmin@gmail.com"},
+                {"email": "REALADMIN@gmail.com"},
+            ]
+
+    row = {"name": "Aarav", "email": "aarav@yopmail.com", "role_applied": "Full Stack Developer"}
+    with app.app_context():
+        count = services.notify_admins_application(row, "Not given yet", db_mod=_FakeDb())
+    assert count == 1
+    assert len(sent) == 1
+    assert sent[0][0] == "realadmin@gmail.com"
+    assert sent[0][1] == "New application: Aarav - Full Stack Developer"
+    assert "Applicant: Aarav (aarav@yopmail.com)" in sent[0][2]
+    assert "Role Applied: Full Stack Developer" in sent[0][2]
+    assert "Test Status: Not given yet" in sent[0][2]
+
+    with app.app_context():
+        services.notify_admins_application(row, "Given - 25/30 (Passed)", db_mod=_FakeDb())
+    assert sent[1][1] == "Test update: Aarav - Full Stack Developer"
+    assert "Test Status: Given - 25/30 (Passed)" in sent[1][2]
+
+
+def test_question_timer_is_20_seconds():
+    assert mcq.SECONDS_PER_QUESTION == 20
+    class _QTx:
+        def one(self, sql, params=()):
+            return {"id": 1, "question": "Q?", "option_a": "A", "option_b": "B", "option_c": "C", "option_d": "D"}
+    att = {"current_idx": 0, "question_ids": [1], "question_shown_at": datetime.now(timezone.utc)}
+    payload = mcq._question_payload(_QTx(), att)
+    assert payload["seconds_per_question"] == 20
+    assert 18 <= payload["seconds_left"] <= 20

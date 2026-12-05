@@ -20,7 +20,9 @@ export function AuthProvider({ children }) {
       setSite({ ...d.settings, roles: d.roles, role_tracks: d.role_tracks || [], payments_enabled: d.payments_enabled })
     }).catch(() => { if (triesLeft > 0) setTimeout(() => loadInfo(triesLeft - 1), 2500) })
     loadInfo(3)
-    if (!tokenStore.get()) { setReady(true); return }
+    const t = tokenStore.get()
+    if (!t) { setReady(true); return }
+    try { if (!sessionStorage.getItem('sp_token')) sessionStorage.setItem('sp_token', t) } catch { /* private mode */ }
     api('/auth/me').then((d) => setUser(d.user)).catch(() => tokenStore.clear()).finally(() => setReady(true))
   }, [logout])
 

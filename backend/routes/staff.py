@@ -59,27 +59,41 @@ def overview():
 def applications():
     status = request.args.get("status")
     search = (request.args.get("q") or "").strip().lower()
-    sql, args = "select id,name,email,phone,college,role_applied,status,pipeline,created_at,user_id from applications where true", []
+    sql = """select a.id,a.name,a.email,a.phone,a.college,a.role_applied,a.status,a.pipeline,a.mcq_stage,a.created_at,a.user_id,
+                    m.score as mcq_score, m.passed as mcq_passed, m.attempt_no as mcq_attempt_no, m.finished_at as mcq_finished_at,
+                    coalesce(array_length(m.question_ids, 1), 30) as mcq_total
+             from applications a
+             left join lateral (
+               select score, passed, attempt_no, finished_at, question_ids
+               from mcq_attempts
+               where application_id = a.id and finished_at is not null
+               order by id desc limit 1
+             ) m on true
+             where true"""
+    args = []
     if status in ("new", "shortlisted", "test_sent", "test_taken", "interview_scheduled", "selected", "onboarded", "rejected"):
-        sql += " and status=%s"; args.append(status)
+        sql += " and a.status=%s"; args.append(status)
     if search:
-        sql += " and (lower(name) like %s or lower(college) like %s or lower(email) like %s)"
+        sql += " and (lower(a.name) like %s or lower(a.college) like %s or lower(a.email) like %s)"
         args += [f"%{search}%"] * 3
     counts = {r["status"]: r["c"] for r in db.q("select status, count(*) c from applications group by status")}
-    return jsonify(applications=db.q(sql + " order by created_at desc limit 300", args), counts=counts)
+    return jsonify(applications=db.q(sql + " order by a.created_at desc limit 300", args), counts=counts)
 
 
 @bp.get("/applications/<int:aid>")
 @auth("admin")
 def application(aid):
-    a = db.one("select id,name,email,phone,college,role_applied,message,resume_name,status,pipeline,admin_note,user_id,created_at from applications where id=%s", (aid,))
+    a = db.one("select id,name,email,phone,college,role_applied,message,resume_name,status,pipeline,mcq_stage,timeline_months,admin_note,user_id,created_at from applications where id=%s", (aid,))
     if not a:
         bad("Application not found.", 404)
     # Include test submission if exists
     sub = db.one("select score, total_marks, percentage, passed, submitted_at from test_submissions where application_id=%s", (aid,))
+    mcq_rows = db.q("""select attempt_no, score, passed, finished_at, coalesce(array_length(question_ids, 1), 30) as total
+                       from mcq_attempts where application_id=%s and finished_at is not null order by id desc""", (aid,))
+    mcq_latest = mcq_rows[0] if mcq_rows else None
     # Include interview if exists
     iv = db.one("select scheduled_date, scheduled_time, meeting_link, result, notes from interviews where application_id=%s", (aid,))
-    return jsonify(application=a, test_submission=sub, interview=iv)
+    return jsonify(application=a, test_submission=sub, mcq_attempt=mcq_latest, mcq_history=mcq_rows, interview=iv)
 
 
 @bp.get("/applications/<int:aid>/resume")
@@ -97,6 +111,44 @@ def resume(aid):
     return Response(data, mimetype=mime, headers={"Content-Disposition": f'attachment; filename="resume-{aid}.{ext}"'})
 
 
+def _shortlist_and_notify(aid, a, take_interview, note):
+    """Persist shortlist state; when no interview is requested, immediately release & email the Offer Letter."""
+    meta = site_settings()
+    company = meta.get("company_name", "our team")
+    marks = services.latest_marks(aid, db_mod=db)
+    if take_interview:
+        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
+        dash = f"{services.site_url()}/login"
+        marks_line = f" Assessment Score: {marks['score']}/{marks['total']} ({marks['pct']:.1f}%)." if marks else ""
+        body = (
+            f"Hi {a['name']},\n\n"
+            f"Congratulations! You have been shortlisted for the {a['role_applied']} internship at {company}.{marks_line}\n\n"
+            f"Our HR team will connect with you shortly regarding the interview process.\n\n"
+            f"Dashboard: {dash}\n\n"
+            f"Thanks & Regards,\nHR Team\n{company}"
+        )
+        return mailer.send_mail(a["email"], f"You are shortlisted – {company}", body), False
+
+    if a.get("mcq_stage") in (None, "test_open", "cooldown", "passed", "offer_sent"):
+        db.run(
+            """update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s,
+                      mcq_stage='offer_sent', offer_sent_at=coalesce(offer_sent_at, now()), offer_due_at=null
+               where id=%s""",
+            (note, aid),
+        )
+    else:
+        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
+    subj, body, html, attachments = services.build_offer_letter_email(
+        a, co=company, marks=marks, subject=f"You are shortlisted – Internship Offer Letter ({company})", meta=meta
+    )
+    email_status = mailer.send_mail(a["email"], subj, body, attachments=attachments, html=html)
+    try:
+        services.log_auto("offer_letter", f"Offer letter released to {a['name']} on direct shortlist", "application", aid)
+    except Exception:                                    # noqa: BLE001
+        pass
+    return email_status, True
+
+
 @bp.patch("/applications/<int:aid>")
 @auth("admin")
 def update_application(aid):
@@ -109,13 +161,15 @@ def update_application(aid):
     if status not in valid_statuses:
         bad("Invalid status.")
     note = text(b, "admin_note", 2000) if "admin_note" in b else a["admin_note"]
-    db.run("update applications set status=%s, admin_note=%s where id=%s", (status, note, aid))
-    if status == "shortlisted" and a["status"] != "shortlisted":
-        company = site_settings().get("company_name", "our team")
-        mailer.send_mail(a["email"], f"You are shortlisted – {company}",
-                         f"Hi {a['name']},\n\nGood news: you have been shortlisted for {a['role_applied']} at {company}.\n"
-                         f"Our team will contact you shortly with the next steps.\n\n– {company}")
-    return jsonify(ok=True)
+    if status == "shortlisted":
+        if a["status"] != "shortlisted" or b.get("send_email"):
+            email_status, offer_released = _shortlist_and_notify(aid, a, bool(b.get("take_interview")), note)
+            return jsonify(ok=True, email_status=email_status, offer_released=offer_released)
+        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
+        return jsonify(ok=True, email_status=None, offer_released=False)
+    pipeline = "rejected" if status == "rejected" else a["pipeline"]
+    db.run("update applications set status=%s, pipeline=%s, admin_note=%s where id=%s", (status, pipeline, note, aid))
+    return jsonify(ok=True, email_status=None, offer_released=False)
 
 
 @bp.post("/applications/<int:aid>/convert")
@@ -222,31 +276,37 @@ def send_test(aid):
 @bp.get("/test-results")
 @auth("admin")
 def test_results():
-    """All test submissions with student names and marks."""
-    rows = db.q("""select ts.id, ts.application_id, ts.score, ts.total_marks, ts.percentage, ts.passed, ts.submitted_at,
-                          a.name, a.email, a.role_applied, a.pipeline
-                   from test_submissions ts join applications a on a.id=ts.application_id
-                   order by ts.submitted_at desc""")
-    return jsonify(submissions=rows)
+    """All online MCQ test results and legacy test submissions with student names and marks."""
+    mcq_rows = db.q("""select 'mcq-' || m.id as row_key, m.id as submission_id, m.application_id,
+                              m.score, coalesce(array_length(m.question_ids, 1), 30) as total_marks,
+                              round((m.score::numeric / greatest(coalesce(array_length(m.question_ids, 1), 30), 1)) * 100, 1) as percentage,
+                              m.passed, m.finished_at as submitted_at,
+                              a.name, a.email, a.role_applied, a.pipeline, a.status
+                       from mcq_attempts m join applications a on a.id=m.application_id
+                       where m.finished_at is not null""")
+    legacy_rows = db.q("""select 'legacy-' || ts.id as row_key, ts.id as submission_id, ts.application_id,
+                                 ts.score, ts.total_marks, ts.percentage, ts.passed, ts.submitted_at,
+                                 a.name, a.email, a.role_applied, a.pipeline, a.status
+                          from test_submissions ts join applications a on a.id=ts.application_id""")
+    rows = sorted(mcq_rows + legacy_rows, key=lambda r: str(r.get("submitted_at") or ""), reverse=True)
+    return jsonify(results=rows, submissions=rows)
 
 
 # ======================================================================= pipeline: shortlist after test
 @bp.post("/applications/<int:aid>/shortlist")
 @auth("admin")
 def shortlist_after_test(aid):
-    """Shortlist a student who has taken the test – sends congratulations email."""
+    """Shortlist a student – sends interview email or immediately releases & emails Offer Letter."""
     a = db.one("select * from applications where id=%s", (aid,))
     if not a:
         bad("Application not found.", 404)
-    db.run("update applications set pipeline='shortlisted', status='shortlisted' where id=%s", (aid,))
-    company = site_settings().get("company_name", "our team")
-    mailer.send_mail(a["email"], f"Congratulations! You've been shortlisted – {company}",
-                     f"Hi {a['name']},\n\nCongratulations! We are thrilled to inform you that you have been shortlisted "
-                     f"for the {a['role_applied']} internship at {company}!\n\n"
-                     f"Please choose an interview time that suits you:\n{automation.status_link(aid)}\n\n"
-                     f"Prepare for a brief technical + HR discussion.\n\n"
-                     f"Best of luck!\n\n– {company}")
-    return jsonify(ok=True, message="Student shortlisted and email sent")
+    b = request.get_json(silent=True) or {}
+    email_status, offer_released = _shortlist_and_notify(aid, a, bool(b.get("take_interview")), a.get("admin_note"))
+    msg = ("Student shortlisted and offer letter emailed" if offer_released else "Student shortlisted and email sent") if email_status == "sent" else (
+        "Student shortlisted and email queued" if email_status == "queued"
+        else "Student shortlisted, but the email could not be sent"
+    )
+    return jsonify(ok=True, email_status=email_status, offer_released=offer_released, message=msg)
 
 
 # ======================================================================= pipeline: interviews

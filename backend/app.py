@@ -38,6 +38,11 @@ def ensure_schema(app):
     try:
         db.one("select track, requires_test from open_roles limit 1")
         db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at from applications limit 1")
+        if (db.one("select count(*) c from mcq_questions")["c"] == 0
+                or db.one("select count(*) c from mcq_questions where topic='python_basics'")["c"] < 60
+                or db.one("select count(*) c from mcq_questions where topic='fullstack'")["c"] < 40):
+            import mcq_bank
+            mcq_bank.seed()
         return
     except Exception as e:                                      # noqa: BLE001
         app.logger.warning("Database schema is behind (%s). Applying migrations.", e)

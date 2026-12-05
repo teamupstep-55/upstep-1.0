@@ -24,6 +24,7 @@ export default function Apply() {
   const [v, setV] = useState({ name: '', email: '', phone: '', college: '', password: '', message: '' })
   const [file, setFile] = useState(null)
   const [accepted, setAccepted] = useState(false)
+  const [readyDash, setReadyDash] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
@@ -69,7 +70,7 @@ export default function Apply() {
     setBusy(true)
     try {
       const d = await api('/applications', { method: 'POST', form })
-      if (d.token) { adopt(d.token, d.user); nav('/me', { replace: true }) } else { setStep(3) }
+      if (d.token) { adopt(d.token, d.user); setReadyDash(true); setStep(3) } else { setStep(3) }
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
 
@@ -78,9 +79,19 @@ export default function Apply() {
       {step === 3 ? (
         <div className="ux-cert">
           <div className="ux-ok" aria-hidden="true">✓</div>
-          <h1 className="ux-h2">You’re in the queue</h1>
-          <p className="ux-lead" style={{ margin: '0 auto' }}>We will email you the next step.</p>
-          <div className="ux-row"><Link className="gz-btn ghost" to="/">Home</Link></div>
+          {readyDash ? (
+            <>
+              <h1 className="ux-h2">Application submitted</h1>
+              <p className="ux-lead" style={{ margin: '0 auto' }}>Move to your dashboard to take the 30-question online test (21 out of 30 to qualify).</p>
+              <div className="ux-row"><button type="button" className="gz-btn blue" onClick={() => nav('/me', { replace: true })}>Move to dashboard →</button></div>
+            </>
+          ) : (
+            <>
+              <h1 className="ux-h2">You’re in the queue</h1>
+              <p className="ux-lead" style={{ margin: '0 auto' }}>We will email you the next step.</p>
+              <div className="ux-row"><Link className="gz-btn ghost" to="/">Home</Link></div>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -111,7 +122,7 @@ export default function Apply() {
                   {FIELDS.map(([k, icon, name, sub]) => <button type="button" key={k} className={`gz-tile ${track === k ? 'on' : ''}`} onClick={() => pickTrack(k)}><span className="big">{icon}</span>{name}<small>{sub}</small></button>)}
                 </div>
                 {track && roles.length > 1 && <div className="gz-tiles">{roles.map((r) => <button type="button" key={r.title} className={`gz-tile ${role === r.title ? 'on' : ''}`} onClick={() => setRole(r.title)}>{r.title}</button>)}</div>}
-                {track && roles.length === 1 && <div className="gz-chips"><span className="gz-chip">🎯 {roles[0].title}</span><span className="gz-chip">📝 30 Qs</span><span className="gz-chip">⏱ 30 s each</span><span className="gz-chip">✅ 21 to qualify</span></div>}
+                {track && role && <div className="gz-chips">{roles.length === 1 && <span className="gz-chip">🎯 {roles[0].title}</span>}<span className="gz-chip">📝 30 Qs</span><span className="gz-chip">⏱ 30 s each</span><span className="gz-chip">✅ 21 to qualify</span></div>}
                 <label className="gz-label">How long?</label>
                 <div className="ux-chips">{MONTHS.map((m) => <button type="button" key={m} className={`ux-chip ${months === m ? 'on' : ''}`} aria-pressed={months === m} onClick={() => { setMonths(m); setError('') }}>{m} month{m > 1 ? 's' : ''}</button>)}</div>
               </>

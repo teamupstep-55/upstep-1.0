@@ -2,9 +2,9 @@ const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const KEY = 'sp_token'
 
 export const tokenStore = {
-  get: () => { try { return localStorage.getItem(KEY) } catch { return null } },
-  set: (t) => { try { localStorage.setItem(KEY, t) } catch { /* private mode */ } },
-  clear: () => { try { localStorage.removeItem(KEY) } catch { /* private mode */ } },
+  get: () => { try { return sessionStorage.getItem(KEY) || localStorage.getItem(KEY) } catch { return null } },
+  set: (t) => { try { sessionStorage.setItem(KEY, t); localStorage.setItem(KEY, t) } catch { /* private mode */ } },
+  clear: () => { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY) } catch { /* private mode */ } },
 }
 
 let onUnauthorized = () => {}

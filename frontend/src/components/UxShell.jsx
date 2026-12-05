@@ -38,7 +38,7 @@ export function UxPage({ children, narrow, bare }) {
 // The 7 steps of the programme, in the order the intern lives them.
 export const FLOW = [
   { k: 'apply', icon: '📝', t: 'Apply', d: 'Register and apply on the portal. Pick your field and how long you want to intern.' },
-  { k: 'test', icon: '🧠', t: 'Online assessment', d: 'Take the test from your dashboard: 30 basic questions, 30 seconds each.' },
+  { k: 'test', icon: '🧠', t: 'Online assessment', d: 'Take the test from your dashboard: 30 basic questions, 20 seconds each.' },
   { k: 'result', icon: '✅', t: 'Qualification result', d: 'Score 21 or more and you qualify for the next stage, automatically.' },
   { k: 'offer', icon: '💌', t: 'Offer letter', d: 'Your offer letter arrives the day after you qualify, on your dashboard and by email.' },
   { k: 'training', icon: '📚', t: 'Training', d: 'Accept the offer and start training: weekly classes, tasks and mentor feedback.' },

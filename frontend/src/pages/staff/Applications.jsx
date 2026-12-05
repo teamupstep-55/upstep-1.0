@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useSite } from '../../auth'
 import { download, fmtDate, fmtDateTime } from '../../util'
@@ -6,14 +6,14 @@ import { Async, Badge, Empty, Err, Field, Modal, PageHead, SecretModal, useActio
 
 const TONE = { new: 'blue', shortlisted: 'gold', selected: 'green', rejected: 'red', test_sent: 'blue', test_taken: 'blue', interview_scheduled: 'gold', onboarded: 'green' }
 const LABEL = { new: 'New', shortlisted: 'Shortlisted', selected: 'Selected', rejected: 'Rejected', test_sent: 'Test Sent', test_taken: 'Test Taken', interview_scheduled: 'Interview', onboarded: 'Onboarded' }
-const PIPELINE_TONE = { applied: '', test_sent: 'blue', test_taken: 'blue', shortlisted: 'gold', interview_scheduled: 'gold', onboarded: 'green' }
-const PIPELINE_LABEL = { applied: 'Applied', test_sent: 'Test Sent', test_taken: 'Test Taken', shortlisted: 'Shortlisted', interview_scheduled: 'Interview Scheduled', onboarded: 'Onboarded' }
+const PIPELINE_TONE = { applied: '', test_sent: 'blue', test_taken: 'blue', shortlisted: 'gold', interview_scheduled: 'gold', onboarded: 'green', rejected: 'red' }
+const PIPELINE_LABEL = { applied: 'Applied', test_sent: 'Test Sent', test_taken: 'Test Taken', shortlisted: 'Shortlisted', interview_scheduled: 'Interview Scheduled', onboarded: 'Onboarded', rejected: 'Rejected' }
 
 function Detail({ id, onClose, onChanged }) {
   const st = useFetch(`/staff/applications/${id}`)
   const mentors = useFetch('/staff/mentors')
   const toast = useToast()
-  const { busy, error, run } = useAction()
+  const { busy, error, run, setError } = useAction()
   const [note, setNote] = useState(null)
   const [mentor, setMentor] = useState('')
   const [start, setStart] = useState('')
@@ -23,17 +23,54 @@ function Detail({ id, onClose, onChanged }) {
   const fee = Number(useSite().enrolment_fee_inr || 0)
   const [ivDate, setIvDate] = useState('')
   const [ivLink, setIvLink] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [takeInterview, setTakeInterview] = useState(false)
 
-  const setStatus = async (status) => {
-    const r = await run(() => api(`/staff/applications/${id}`, { method: 'PATCH', body: { status, admin_note: note ?? st.data.application.admin_note ?? '' } }),
-      status === 'shortlisted' ? 'Shortlisted. An email was sent to the applicant.' : 'Saved')
-    if (r) { st.reload(); onChanged() }
+  useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url) }, [preview])
+
+  const setStatus = async (status, sendEmail = false) => {
+    const r = await run(() => api(`/staff/applications/${id}`, {
+      method: 'PATCH',
+      body: {
+        status,
+        admin_note: note ?? st.data.application.admin_note ?? '',
+        send_email: sendEmail,
+        take_interview: takeInterview,
+      },
+    }))
+    if (r) {
+      if (status === 'shortlisted' && (sendEmail || st.data.application.status !== 'shortlisted')) {
+        if (r.email_status === 'sent') toast(r.offer_released ? 'Shortlisted! Offer letter released & emailed.' : 'Shortlisted. Interview email sent to the student.')
+        else if (r.email_status === 'queued') toast('Shortlisted. Email queued (daily limit reached).')
+        else {
+          const msg = 'Shortlisted, but email was NOT sent. Set SMTP_PASSWORD or EMAIL_WEBHOOK_URL in backend/.env.'
+          toast(msg, true)
+          setError(msg)
+        }
+      } else {
+        toast('Saved')
+      }
+      st.reload()
+      onChanged()
+    }
   }
   const openResume = async () => {
     try {
       const res = await api(`/staff/applications/${id}/resume`, { raw: true })
       download(await res.blob(), res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] || 'resume')
     } catch (e) { toast(e.message, true) }
+  }
+  const togglePreview = async () => {
+    if (preview) { setPreview(null); return }
+    setPreviewBusy(true)
+    try {
+      const res = await api(`/staff/applications/${id}/resume`, { raw: true })
+      const blob = await res.blob()
+      const name = st.data?.application?.resume_name || ''
+      const isPdf = blob.type === 'application/pdf' || /\.pdf$/i.test(name)
+      setPreview({ url: URL.createObjectURL(blob), isPdf, name })
+    } catch (e) { toast(e.message, true) } finally { setPreviewBusy(false) }
   }
   const convert = async () => {
     const r = await run(() => api(`/staff/applications/${id}/convert`, { method: 'POST', body: { mentor_id: mentor || null, start_date: start || null, waive_fee: waive } }))
@@ -44,11 +81,6 @@ function Detail({ id, onClose, onChanged }) {
   // Pipeline actions
   const sendTest = async () => {
     const r = await run(() => api(`/staff/applications/${id}/send-test`, { method: 'POST' }), 'Test link sent! Email sent to applicant.')
-    if (r) { st.reload(); onChanged() }
-  }
-  const shortlistPipeline = async () => {
-    if (!confirm('Shortlist this student? A congratulations email will be sent.')) return
-    const r = await run(() => api(`/staff/applications/${id}/shortlist`, { method: 'POST' }), 'Student shortlisted! Congratulations email sent.')
     if (r) { st.reload(); onChanged() }
   }
   const scheduleInterview = async () => {
@@ -79,7 +111,7 @@ function Detail({ id, onClose, onChanged }) {
   return (
     <Modal title="Application" onClose={onClose} wide>
       <Async state={st}>
-        {({ application: a, test_submission: tsub, interview: iv }) => (
+        {({ application: a, test_submission: tsub, mcq_attempt: mcq, interview: iv }) => (
           <>
             <Err>{error}</Err>
             <div className="grid2">
@@ -91,13 +123,40 @@ function Detail({ id, onClose, onChanged }) {
               <div><p className="muted small" style={{ margin: 0 }}>Applied</p><p>{fmtDateTime(a.created_at)}</p></div>
             </div>
             {a.message && <><p className="muted small" style={{ margin: 0 }}>Their message</p><p style={{ whiteSpace: 'pre-wrap' }}>{a.message}</p></>}
-            <p><button className="btn" onClick={openResume}>Download resume ({a.resume_name})</button></p>
+            <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+              <button type="button" className="btn ghost" disabled={previewBusy} onClick={togglePreview}>
+                {previewBusy ? 'Loading…' : preview ? 'Hide resume' : 'View resume'}
+              </button>
+              <button type="button" className="btn" onClick={openResume}>Download resume ({a.resume_name})</button>
+            </div>
+            {preview && (
+              <div className="box" style={{ padding: 10, marginBottom: 14 }}>
+                {preview.isPdf ? (
+                  <iframe src={preview.url} title={`Resume – ${a.name}`} style={{ width: '100%', height: 480, border: 0, borderRadius: 6 }} />
+                ) : (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    In-page preview is supported for PDF files only. Use <b>Download resume</b> to open {preview.name || 'this file'}.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Pipeline stage badge */}
             {a.pipeline && (
               <div className="row" style={{ marginBottom: 12 }}>
                 <span className="muted small" style={{ marginRight: 8 }}>Pipeline:</span>
                 <Badge tone={PIPELINE_TONE[a.pipeline] || ''}>{PIPELINE_LABEL[a.pipeline] || a.pipeline}</Badge>
+              </div>
+            )}
+
+            {/* MCQ Assessment result (marks & percentage only) */}
+            {mcq && (
+              <div className="box" style={{ background: mcq.passed ? '#f0fdf4' : '#fef2f2', marginBottom: 14 }}>
+                <h4 style={{ margin: '0 0 8px' }}>Online Test Result</h4>
+                <div className="row" style={{ gap: 16 }}>
+                  <span>Marks: <b>{mcq.score}/{mcq.total}</b></span>
+                  <span>Percentage: <b>{((mcq.score / mcq.total) * 100).toFixed(1)}%</b></span>
+                </div>
               </div>
             )}
 
@@ -128,9 +187,13 @@ function Detail({ id, onClose, onChanged }) {
             )}
 
             <Field label="Private note (only admins see this)"><textarea className="input" defaultValue={a.admin_note || ''} onChange={(e) => setNote(e.target.value)} maxLength={2000} /></Field>
+            <label className="consent" style={{ margin: '4px 0 10px' }}>
+              <input type="checkbox" checked={takeInterview} onChange={(e) => setTakeInterview(e.target.checked)} />
+              <span>Take interview (checked: HR interview email; unchecked: shortlist + release Offer Letter email now)</span>
+            </label>
             <div className="row" style={{ marginBottom: 18 }}>
               <Badge tone={TONE[a.status]}>{LABEL[a.status]}</Badge>
-              <button className="btn sm" disabled={busy} onClick={() => setStatus('shortlisted')}>Shortlist and email</button>
+              <button className="btn sm" disabled={busy} onClick={() => setStatus('shortlisted', true)}>Shortlist and email</button>
               <button className="btn sm danger" disabled={busy} onClick={() => setStatus('rejected')}>Reject</button>
               <button className="btn sm ghost" disabled={busy} onClick={() => setStatus('new')}>Mark as new</button>
               <button className="btn sm ghost" disabled={busy} onClick={() => setStatus(a.status)}>Save note</button>
@@ -139,7 +202,10 @@ function Detail({ id, onClose, onChanged }) {
             {/* Pipeline action buttons */}
             <div className="box" style={{ background: '#f7f9fc', marginBottom: 14 }}>
               <h3>Pipeline actions</h3>
-              {(!a.pipeline || a.pipeline === 'applied') && (
+              {(!a.pipeline || a.pipeline === 'applied') && a.mcq_stage === 'test_open' && (
+                <p className="small muted">Online test is open on the applicant’s dashboard. Marks will appear here once completed — or click <b>Shortlist and email</b> above to shortlist directly without waiting for the test.</p>
+              )}
+              {(!a.pipeline || a.pipeline === 'applied') && a.mcq_stage !== 'test_open' && (
                 <div>
                   <p className="small muted">Send the assessment test to this applicant.</p>
                   <button className="btn gold" disabled={busy} onClick={sendTest}>📧 Send test</button>
@@ -149,10 +215,7 @@ function Detail({ id, onClose, onChanged }) {
                 <p className="small muted">Waiting for the applicant to take the test…</p>
               )}
               {a.pipeline === 'test_taken' && (
-                <div>
-                  <p className="small muted">The applicant has taken the test. Review and shortlist them.</p>
-                  <button className="btn gold" disabled={busy} onClick={shortlistPipeline}>🎉 Shortlist (send congrats email)</button>
-                </div>
+                <p className="small muted">The applicant has taken the test. Review their marks above and click <b>Shortlist and email</b> or <b>Reject</b>.</p>
               )}
               {a.pipeline === 'shortlisted' && (
                 <div>
@@ -226,11 +289,12 @@ export default function Applications() {
       <Async state={st}>
         {(d) => d.applications.length === 0 ? <div className="box"><Empty title="No applications found">New submissions from the website form appear here.</Empty></div> : (
           <div className="scroll-x"><table className="tbl">
-            <thead><tr><th>Name</th><th>College</th><th>Role</th><th>Applied</th><th>Status</th><th>Pipeline</th></tr></thead>
+            <thead><tr><th>Name</th><th>College</th><th>Role</th><th>Applied</th><th>Test Marks</th><th>Status</th><th>Pipeline</th></tr></thead>
             <tbody>
               {d.applications.map((a) => (
                 <tr key={a.id} className="click" onClick={() => setOpen(a.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(a.id)}>
                   <td><b>{a.name}</b><br /><span className="small muted">{a.email}</span></td><td>{a.college}</td><td>{a.role_applied}</td><td>{fmtDate(a.created_at)}</td>
+                  <td>{a.mcq_score != null ? <Badge tone={a.mcq_passed ? 'green' : 'red'}>{a.mcq_score}/{a.mcq_total || 30} · {((a.mcq_score / (a.mcq_total || 30)) * 100).toFixed(1)}%</Badge> : <span className="small muted">—</span>}</td>
                   <td><Badge tone={TONE[a.status]}>{LABEL[a.status]}</Badge></td>
                   <td>{a.pipeline && <Badge tone={PIPELINE_TONE[a.pipeline] || ''}>{PIPELINE_LABEL[a.pipeline] || a.pipeline}</Badge>}</td>
                 </tr>

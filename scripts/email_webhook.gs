@@ -15,7 +15,12 @@ function doPost(e) {
       return jsonOut({ ok: false, error: "Missing recipient or subject" });
     }
 
+
+
     const options = { name: "UpStep" };
+    if (data.html) {
+      options.htmlBody = data.html;
+    }
     if (Array.isArray(data.attachments) && data.attachments.length > 0) {
       options.attachments = data.attachments.map(function (att) {
         const bytes = Utilities.base64Decode(att.content || "");

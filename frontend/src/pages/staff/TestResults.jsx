@@ -9,9 +9,14 @@ export default function TestResults() {
   const { busy, error, run } = useAction()
 
   const shortlist = async (aid) => {
-    if (!confirm('Shortlist this student? A congratulations email will be sent.')) return
-    const r = await run(() => api(`/staff/applications/${aid}/shortlist`, { method: 'POST' }), 'Student shortlisted! Email sent.')
-    if (r) st.reload()
+    if (!confirm('Shortlist this student and send email?')) return
+    const r = await run(() => api(`/staff/applications/${aid}`, { method: 'PATCH', body: { status: 'shortlisted', send_email: true } }))
+    if (r) {
+      if (r.email_status === 'sent') toast('Student shortlisted! Email sent.')
+      else if (r.email_status === 'queued') toast('Student shortlisted. Email queued (daily limit reached).')
+      else toast('Shortlisted, but email was NOT sent. Check email configuration.', true)
+      st.reload()
+    }
   }
 
   return (
@@ -26,17 +31,17 @@ export default function TestResults() {
             <thead><tr><th>Student</th><th>Role</th><th>Score</th><th>Percentage</th><th>Result</th><th>Submitted</th><th>Pipeline</th><th></th></tr></thead>
             <tbody>
               {d.results.map((r) => (
-                <tr key={r.submission_id}>
+                <tr key={r.row_key || r.submission_id}>
                   <td><b>{r.name}</b><br /><span className="small muted">{r.email}</span></td>
                   <td>{r.role_applied}</td>
                   <td>{r.score} / {r.total_marks}</td>
                   <td>{Number(r.percentage).toFixed(1)}%</td>
                   <td><Badge tone={r.passed ? 'green' : 'red'}>{r.passed ? 'Passed' : 'Failed'}</Badge></td>
                   <td>{fmtDateTime(r.submitted_at)}</td>
-                  <td><Badge tone={r.pipeline === 'test_taken' ? 'blue' : r.pipeline === 'shortlisted' ? 'gold' : 'green'}>{r.pipeline?.replace('_', ' ')}</Badge></td>
+                  <td><Badge tone={r.pipeline === 'test_taken' ? 'blue' : r.pipeline === 'shortlisted' ? 'gold' : r.pipeline === 'rejected' ? 'red' : 'green'}>{r.pipeline?.replace('_', ' ')}</Badge></td>
                   <td>
                     {r.pipeline === 'test_taken' && r.passed && (
-                      <button className="btn sm gold" disabled={busy} onClick={() => shortlist(r.application_id)}>Shortlist</button>
+                      <button className="btn sm gold" disabled={busy} onClick={() => shortlist(r.application_id)}>Shortlist and email</button>
                     )}
                   </td>
                 </tr>

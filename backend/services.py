@@ -12,6 +12,22 @@ from security import bad, generate_password_hash
 
 
 # ------------------------------------------------------------------ small helpers
+def latest_marks(aid, db_mod=db):
+    """Return latest finished test marks {score, total, pct} for an application, or None."""
+    r = db_mod.one(
+        """select score, coalesce(array_length(question_ids, 1), 30) as total
+           from mcq_attempts where application_id=%s and finished_at is not null order by id desc limit 1""",
+        (aid,),
+    )
+    if r and r.get("score") is not None and r.get("total"):
+        total = int(r["total"])
+        return {"score": int(r["score"]), "total": total, "pct": (int(r["score"]) / total) * 100}
+    ts = db_mod.one("select score, total_marks as total, percentage as pct from test_submissions where application_id=%s order by id desc limit 1", (aid,))
+    if ts and ts.get("score") is not None and ts.get("total"):
+        return {"score": int(ts["score"]), "total": int(ts["total"]), "pct": float(ts["pct"])}
+    return None
+
+
 def setting(key, default=""):
     r = db.one("select value from settings where key=%s", (key,))
     return r["value"] if r else default
@@ -34,6 +50,101 @@ def company():
 
 def site_url():
     return current_app.config["SITE_URL"].rstrip("/")
+
+
+def admin_notification_emails(db_mod=db):
+    """Active real admin email addresses (skips synthetic .test / example.* demo addresses)."""
+    rows = db_mod.q("select email from users where role='admin' and is_active and email is not null order by id") or []
+    out, seen = [], set()
+    for r in rows:
+        em = (r.get("email") or "").strip()
+        low = em.lower()
+        if not em or low in seen:
+            continue
+        if low.endswith(".test") or low.endswith("@example.com") or low.endswith("@example.org") or low.endswith("@example.net"):
+            continue
+        seen.add(low)
+        out.append(em)
+    return out
+
+
+def notify_admins_application(app_row, test_status, db_mod=db):
+    """Send a concise email to active admins whenever a student applies or finishes the assessment."""
+    try:
+        admins = admin_notification_emails(db_mod=db_mod)
+    except Exception:
+        return 0
+    if not admins:
+        return 0
+    co = company()
+    dash = f"{site_url()}/admin/applications"
+    is_result = str(test_status or "").startswith("Given")
+    subj = (
+        f"Test update: {app_row['name']} - {app_row['role_applied']}"
+        if is_result
+        else f"New application: {app_row['name']} - {app_row['role_applied']}"
+    )
+    body = (
+        f"Applicant: {app_row['name']} ({app_row['email']})\n"
+        f"Role Applied: {app_row['role_applied']}\n"
+        f"Test Status: {test_status}\n"
+        f"Review: {dash}\n\n"
+        f"- {co}"
+    )
+    sent = 0
+    for to in admins:
+        try:
+            mailer.send_mail(to, subj, body)
+            sent += 1
+        except Exception:
+            pass
+    return sent
+
+
+def build_offer_letter_email(a, co=None, marks=None, subject=None, meta=None):
+    """Build (subject, plain_body, html_or_none, attachments) in clean HR email style with Offer Letter PDF attached."""
+    meta = meta if meta is not None else site_settings()
+    co = co or meta.get("company_name") or company()
+    months = int(a.get("timeline_months") or 3)
+    ref = f"OFR-{int(a['id']):05d}"
+    sent_dt = a.get("offer_sent_at")
+    issued = sent_dt.strftime("%d %b %Y") if hasattr(sent_dt, "strftime") else today().strftime("%d %b %Y")
+    dash = f"{site_url()}/login"
+    sig_name = meta.get("signatory_name") or "HR Team"
+    sig_title = meta.get("signatory_title") or "Talent & Internship Team"
+    marks_sentence = (
+        f" Based on your online assessment score of {marks['score']}/{marks['total']} ({marks['pct']:.1f}%), you have been shortlisted and selected for this role."
+        if marks else " We are excited about your profile and confirm that you have been shortlisted and selected for this role."
+    )
+    body = (
+        f"Hi {a['name']},\n\n"
+        f"We are pleased to offer you to join {co} as a {a['role_applied']} intern for our {months}-month internship program."
+        f"{marks_sentence}\n\n"
+        f"Please find attached your formal Internship Offer Letter (Offer-Letter-{ref}.pdf) detailing the offer.\n\n"
+        f"Actions Required:\n"
+        f"1. Review the attached Offer Letter PDF.\n"
+        f"2. Sign in to your dashboard ({dash}) and click \"Accept & start training\" to confirm your acceptance.\n\n"
+        f"Thanks & Regards,\n"
+        f"{sig_name}\n"
+        f"{sig_title}\n"
+        f"{co}"
+    )
+    pdf_bytes = mailer.render_offer_letter_pdf(
+        company=co,
+        name=a["name"],
+        role=a["role_applied"],
+        months=months,
+        ref=ref,
+        issued_date=issued,
+        marks=marks,
+        signatory=meta.get("signatory_name") or co,
+        signatory_title=meta.get("signatory_title") or "Programme Manager",
+        contact_email=meta.get("contact_email") or "",
+        contact_phone=meta.get("company_phone") or "",
+        contact_address=meta.get("company_address") or "",
+    )
+    attachments = [(f"Offer-Letter-{ref}.pdf", "application/pdf", pdf_bytes)]
+    return subject or f"Internship Offer Letter - {co}", body, None, attachments
 
 
 def log_auto(kind, detail, ref_type=None, ref_id=None, student_id=None, dedupe=None, reversible=False):
@@ -204,10 +315,18 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
     ensure_mentor_channel(u["id"])
     made = apply_template(u["id"], tpl, start) if tpl else 0
     co = company()
+    marks = latest_marks(aid)
+    marks_line = f"Assessment Score: {marks['score']}/{marks['total']} ({marks['pct']:.1f}%)\n" if marks else ""
     email_status = mailer.send_mail(
         a["email"], f"Welcome to {co} – your login",
-        f"Hi {a['name']},\n\nCongratulations! You are selected for {a['role_applied']}.\n\nSign in at {site_url()}/login\n"
-        f"Email: {a['email']}\nTemporary password: {pw}\n\nYou will be asked to set a new password the first time you sign in.\n"
+        f"Hi {a['name']},\n\nCongratulations! You have been shortlisted and selected for {a['role_applied']} at {co}.\n\n"
+        f"Role: {a['role_applied']}\n"
+        f"Shortlist Status: Shortlisted & Selected\n"
+        f"{marks_line}"
+        f"Email: {a['email']}\n"
+        f"Temporary password: {pw}\n\n"
+        f"Sign in at {site_url()}/login\n"
+        f"You will be asked to set a new password the first time you sign in.\n"
         f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
     )
     log_auto("enrolled", f"{a['name']} enrolled ({how}); mentor #{mentor_id or '-'}; {made} scheduled tasks", "application", aid, u["id"])

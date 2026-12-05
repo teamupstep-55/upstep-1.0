@@ -1,4 +1,4 @@
-"""Internship journey: MCQ test (30 q, 30 s, pass 21, 3 attempts, 2-day wait), offer letter, training weeks, repo per timeline, GitHub link, certificate.
+"""Internship journey: MCQ test (30 q, 20 s, pass 21, 2 attempts per day, 24-hour wait), offer letter, training weeks, repo per timeline, GitHub link, certificate.
 Run like the other tests:  TEST_DATABASE_URL=postgresql://user:pass@localhost/dbname python -m pytest -q tests/test_mcq.py   (the database is wiped!)"""
 import io
 from datetime import timedelta
@@ -70,7 +70,7 @@ def test_pass_flow_offer_repo_submit(client, admin):
     import db
     tok = apply(client, "pass@x.test", SWE, "3")
     p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["stage"] == "test_open" and p["test"]["can_start"] and p["test"]["attempts_left"] == 3
+    assert p["stage"] == "test_open" and p["test"]["can_start"] and p["test"]["attempts_left"] == 2
     res = run_attempt(client, tok, right=21)
     assert res["passed"] and res["score"] == 21
     p = client.get(f"/api/applicant/{tok}/program").json
@@ -114,22 +114,25 @@ def test_pass_flow_offer_repo_submit(client, admin):
     assert client.get(f"/api/certificates/{r.json['cert_no']}/qr.svg").status_code == 200
 
 
-def test_three_attempts_then_two_day_wait(client):
+def test_fail_auto_rejects_and_allows_retry_after_one_day(client):
     import db
     tok = apply(client, "fail@x.test", SWE, "1")
-    for i in range(3):
-        res = run_attempt(client, tok, right=20)                # one short of the pass mark
-        assert res["passed"] is False and res["score"] == 20
+    res1 = run_attempt(client, tok, right=18)
+    assert res1["passed"] is False and res1["attempts_left"] == 1
+    res = run_attempt(client, tok, right=20)                    # second failure enters 24-hour cooldown
+    assert res["passed"] is False and res["score"] == 20 and res["cooldown_days"] == 1
+    row = db.one("select status, pipeline, mcq_stage from applications where access_token=%s", (tok,))
+    assert row["status"] == "rejected" and row["pipeline"] == "rejected" and row["mcq_stage"] == "cooldown"
     p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["stage"] == "cooldown" and p["test"]["attempts_left"] == 0 and p["test"]["retry_after"]
+    assert p["stage"] == "cooldown" and p["rejected"] is False and p["test"]["attempts_left"] == 0 and p["test"]["retry_after"]
     assert client.post(f"/api/applicant/{tok}/mcq/start").status_code == 409
     db.run("update applications set mcq_retry_after = now() - interval '1 minute' where access_token=%s", (tok,))
     p = client.get(f"/api/applicant/{tok}/program").json
-    assert p["test"]["can_start"] and p["test"]["attempts_left"] == 3     # a fresh set of 3 attempts
+    assert p["test"]["can_start"] and p["test"]["attempts_left"] == 2
     assert run_attempt(client, tok, right=30)["passed"]
 
 
-def test_server_enforces_30_seconds(client):
+def test_server_enforces_20_seconds(client):
     import db
     tok = apply(client, "slow@x.test", SWE, "4")
     d = client.post(f"/api/applicant/{tok}/mcq/start").json

@@ -34,12 +34,12 @@ function Countdown({ to, onDone }) {
   return <span className="gz-count">{d > 0 ? `${d}d ` : ''}{p(h)}:{p(m)}:{p(sec)}</span>
 }
 
-// ------------------------------------------------------------------ the test: one question per screen, 30 s ring, clock kept by the server
+// ------------------------------------------------------------------ the test: one question per screen, 20 s ring, clock kept by the server
 function McqRunner({ base, onExit }) {
   const [q, setQ] = useState(null)
   const [result, setResult] = useState(null)
   const [selected, setSelected] = useState(null)
-  const [left, setLeft] = useState(30)
+  const [left, setLeft] = useState(20)
   const [error, setError] = useState('')
   const selRef = useRef(null), qRef = useRef(null), sending = useRef(false), deadline = useRef(0)
   const take = (d) => { if (d.finished) setResult(d); else setQ(d) }
@@ -87,13 +87,13 @@ function McqRunner({ base, onExit }) {
         <p className="gz-muted">Need {result.pass_mark} to pass</p>
         {result.passed && <p>🎁 Your offer letter lands tomorrow.</p>}
         {!result.passed && result.attempts_left > 0 && <p className="gz-hearts">{'❤️'.repeat(result.attempts_left)} <span className="gz-muted" style={{ letterSpacing: 0 }}>{result.attempts_left} {result.attempts_left > 1 ? 'tries' : 'try'} left</span></p>}
-        {!result.passed && result.attempts_left === 0 && <p>⏳ Next try opens in 2 days.</p>}
+        {!result.passed && result.attempts_left === 0 && <p>⏳ Both attempts used. Next try opens after 24 hours.</p>}
         <button className="gz-btn blue" onClick={onExit}>Back to dashboard</button>
       </div>
     )
   }
   if (!q) return <Loading />
-  const urgent = left <= 8
+  const urgent = left <= 5
   return (
     <div className="gz-card gz-test" key={q.index}>
       <div className="gz-qtop">
@@ -265,6 +265,16 @@ function ProgramInner({ base, data, reload }) {
     <>
       {party && <Confetti />}
       <JourneyBar idx={idx} />
+      {(data.pipeline === 'shortlisted' || data.pipeline === 'interview_scheduled') && data.stage !== 'offer_sent' && (
+        <div className="gz-card" style={{ background: '#f0fdf4', border: '1px solid #86efac', color: '#14532d' }}>
+          <h2 style={{ margin: '0 0 6px' }}>🎉 You have been shortlisted!</h2>
+          <p style={{ margin: 0 }}>
+            {data.pipeline === 'interview_scheduled'
+              ? 'Your interview has been scheduled. Check your email for the date, time, and meeting link.'
+              : `Congratulations — our team has shortlisted you for ${data.role}. Check your email for the next steps.`}
+          </p>
+        </div>
+      )}
       {data.rejected && <div className="gz-card">Thanks for applying. We are not moving ahead this time. Try again later 💙</div>}
 
       {!data.rejected && (data.stage === 'test_open' || data.stage === 'cooldown') && (
@@ -281,10 +291,17 @@ function ProgramInner({ base, data, reload }) {
       {data.stage === 'passed' && (
         <div className="gz-card gz-hero">
           <div style={{ fontSize: '2.6rem' }} className="gz-float">✅</div>
-          <h2>You qualified! 🎉</h2>
-          <p className="sub">Your offer letter arrives in</p>
-          <Countdown to={data.offer_due_at} onDone={reload} />
-          <p className="gz-muted" style={{ color: 'rgba(255,255,255,.75)', marginTop: 8 }}>{when(data.offer_due_at)}</p>
+          <h2>You passed! 🎉</h2>
+          {data.offer_due_at ? (
+            <>
+              <p className="sub">Your offer letter arrives in</p>
+              <Countdown to={data.offer_due_at} onDone={reload} />
+              <p className="gz-muted" style={{ color: 'rgba(255,255,255,.75)', marginTop: 8 }}>{when(data.offer_due_at)}</p>
+            </>
+          ) : (
+            <p className="sub">Your score has been recorded and sent to the admin for shortlist approval.</p>
+          )}
+          {t.history.length > 0 && <div className="gz-chips" style={{ marginBottom: 0 }}>{t.history.map((h) => <span key={h.attempt_no} className="gz-chip">#{h.attempt_no} · {h.score}/{t.total}</span>)}</div>}
         </div>
       )}
 
