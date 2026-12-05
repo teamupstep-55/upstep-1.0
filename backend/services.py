@@ -296,18 +296,32 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
         bad("Application not found.", 404)
     if a["user_id"]:
         bad("This applicant already has a student account.")
-    if db.one("select 1 from users where lower(email)=%s", (a["email"].lower(),)):
+    existing = db.one("select id, role from users where lower(email)=%s", (a["email"].lower(),))
+    if existing and existing["role"] != "applicant":
         bad("A user with this email already exists.", 409)
     if mentor_id and not db.one("select 1 from users where id=%s and role='mentor' and is_active", (mentor_id,)):
         bad("Choose a valid mentor.")
     mentor_id = mentor_id or pick_mentor()
     start = start_date or today()
     tpl = default_template_id()
-    pw = temp_password()
+    pw = None
     with db.tx() as t:
-        u = t.one("""insert into users (name,email,phone,password_hash,role,college,mentor_id,start_date,must_change_password,template_id)
-                     values (%s,%s,%s,%s,'student',%s,%s,%s,true,%s) returning id""",
-                  (a["name"], a["email"].lower(), a["phone"], generate_password_hash(pw), a["college"], mentor_id, start, tpl))
+        if existing:
+            u = t.one(
+                """update users set role='student', name=%s, phone=%s, college=%s, mentor_id=%s,
+                          start_date=%s, template_id=%s, is_active=true
+                   where id=%s and role='applicant' returning id""",
+                (a["name"], a["phone"], a["college"], mentor_id, start, tpl, existing["id"]),
+            )
+            if not u:
+                bad("A user with this email already exists.", 409)
+        else:
+            pw = temp_password()
+            u = t.one(
+                """insert into users (name,email,phone,password_hash,role,college,mentor_id,start_date,must_change_password,template_id)
+                   values (%s,%s,%s,%s,'student',%s,%s,%s,true,%s) returning id""",
+                (a["name"], a["email"].lower(), a["phone"], generate_password_hash(pw), a["college"], mentor_id, start, tpl),
+            )
         t.run("update applications set status='selected', pipeline='onboarded', user_id=%s where id=%s", (u["id"], aid))
         gid = pick_group(mentor_id)
         if gid:
@@ -317,20 +331,27 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
     co = company()
     marks = latest_marks(aid)
     marks_line = f"Assessment Score: {marks['score']}/{marks['total']} ({marks['pct']:.1f}%)\n" if marks else ""
+    login_block = (
+        f"Email: {a['email']}\n"
+        f"Temporary password: {pw}\n\n"
+        f"Sign in at {site_url()}/login\n"
+        f"You will be asked to set a new password the first time you sign in.\n"
+        if pw else
+        f"Email: {a['email']}\n"
+        f"Password: Use the password you created when applying.\n\n"
+        f"Sign in at {site_url()}/login to open your student workspace.\n"
+    )
     email_status = mailer.send_mail(
         a["email"], f"Welcome to {co} – your login",
         f"Hi {a['name']},\n\nCongratulations! You have been shortlisted and selected for {a['role_applied']} at {co}.\n\n"
         f"Role: {a['role_applied']}\n"
         f"Shortlist Status: Shortlisted & Selected\n"
         f"{marks_line}"
-        f"Email: {a['email']}\n"
-        f"Temporary password: {pw}\n\n"
-        f"Sign in at {site_url()}/login\n"
-        f"You will be asked to set a new password the first time you sign in.\n"
+        f"{login_block}"
         f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
     )
     log_auto("enrolled", f"{a['name']} enrolled ({how}); mentor #{mentor_id or '-'}; {made} scheduled tasks", "application", aid, u["id"])
-    return {"student_id": u["id"], "temp_password": pw, "email_status": email_status,
+    return {"student_id": u["id"], "temp_password": pw, "upgraded": bool(existing), "email_status": email_status,
             "scheduled_tasks": made, "mentor_id": mentor_id}
 
 

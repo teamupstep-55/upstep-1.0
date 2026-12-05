@@ -283,3 +283,78 @@ def test_question_timer_is_20_seconds():
     payload = mcq._question_payload(_QTx(), att)
     assert payload["seconds_per_question"] == 20
     assert 18 <= payload["seconds_left"] <= 20
+
+
+def test_convert_upgrades_existing_applicant_user_and_blocks_existing_student(monkeypatch):
+    import services
+    from contextlib import contextmanager
+    from flask import jsonify
+    from security import ApiError
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, SITE_URL="https://upstep.test", TZ=timezone.utc)
+    app.register_blueprint(staff.bp)
+    app.register_error_handler(ApiError, lambda e: (jsonify(error=e.message), e.status))
+
+    app_row = {
+        "id": 22, "name": "Akanksha", "email": "akanksha@example.com", "phone": "9999999999",
+        "college": "COEP", "role_applied": "Full Stack Developer", "user_id": None, "status": "shortlisted",
+    }
+    state = {"user_role": "applicant", "runs": []}
+
+    class _Tx:
+        def one(self, sql, params=()):
+            state["runs"].append((sql, params))
+            if "update users set role='student'" in sql:
+                return {"id": 32}
+            return {"id": 32}
+
+        def run(self, sql, params=()):
+            state["runs"].append((sql, params))
+
+    @contextmanager
+    def _fake_tx():
+        yield _Tx()
+
+    def _fake_db_one(sql, params=()):
+        if "from users where id=%s and is_active" in sql:
+            return {"id": 1, "name": "Admin", "role": "admin", "is_active": True}
+        if "from applications where id=%s" in sql:
+            return dict(app_row)
+        if "select id, role from users where lower(email)=%s" in sql:
+            return {"id": 32, "role": state["user_role"]}
+        if "from users where id=%s and role='mentor'" in sql:
+            return {"id": 5}
+        return None
+
+    monkeypatch.setattr(services.db, "one", _fake_db_one)
+    monkeypatch.setattr(services.db, "tx", _fake_tx)
+    monkeypatch.setattr(services, "pick_group", lambda mid: None)
+    monkeypatch.setattr(services, "default_template_id", lambda: None)
+    monkeypatch.setattr(services, "ensure_mentor_channel", lambda uid: None)
+    monkeypatch.setattr(services, "apply_template", lambda uid, tpl, start: 0)
+    monkeypatch.setattr(services, "latest_marks", lambda aid: None)
+    monkeypatch.setattr(services, "company", lambda: "UpStep")
+    monkeypatch.setattr(services, "log_auto", lambda *a, **kw: None)
+    monkeypatch.setattr(services, "setting_int", lambda k, d=0: 0)
+    monkeypatch.setattr(staff.db, "one", _fake_db_one)
+
+    sent = []
+    monkeypatch.setattr(services.mailer, "send_mail", lambda to, subj, body, **kw: sent.append((to, subj, body)) or "sent")
+
+    from security import make_token
+    with app.app_context():
+        tok = make_token({"id": 1, "role": "admin"})
+
+    c = app.test_client()
+    r = c.post("/api/staff/applications/22/convert", json={"mentor_id": 5}, headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200
+    assert r.json["student_id"] == 32
+    assert r.json["upgraded"] is True
+    assert r.json["temp_password"] is None
+    assert "Use the password you created when applying" in sent[0][2]
+
+    # Already-student accounts with matching email (on a duplicate/other application) still return 409
+    state["user_role"] = "student"
+    r2 = c.post("/api/staff/applications/22/convert", json={"mentor_id": 5}, headers={"Authorization": f"Bearer {tok}"})
+    assert r2.status_code == 409

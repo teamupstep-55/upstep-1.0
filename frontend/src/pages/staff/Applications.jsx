@@ -75,7 +75,15 @@ function Detail({ id, onClose, onChanged }) {
   const convert = async () => {
     const r = await run(() => api(`/staff/applications/${id}/convert`, { method: 'POST', body: { mentor_id: mentor || null, start_date: start || null, waive_fee: waive } }))
     if (r?.payment_required) { setPayLink(r); onChanged(); st.reload() }
-    else if (r) { setSecret({ password: r.temp_password, emailStatus: r.email_status }); onChanged(); st.reload() }
+    else if (r?.temp_password) { setSecret({ password: r.temp_password, emailStatus: r.email_status }); onChanged(); st.reload() }
+    else if (r) {
+      const okMail = r.email_status === 'sent'
+      toast(okMail
+        ? 'Student account activated and welcome email sent!'
+        : 'Student account activated (student signs in with their existing password).', !okMail)
+      onChanged()
+      st.reload()
+    }
   }
 
   // Pipeline actions
@@ -260,6 +268,7 @@ function Detail({ id, onClose, onChanged }) {
                 </div>
                 {fee > 0 && <label className="consent"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} /><span>Waive the fee (scholarship) and create the account now</span></label>}
                 {payLink && <div className="notice info" style={{ margin: '10px 0' }}>Payment link emailed to the applicant: <a href={payLink.pay_url} target="_blank" rel="noreferrer">{payLink.pay_url}</a></div>}
+                <Err>{error}</Err>
                 <button className="btn gold" disabled={busy} onClick={convert}>{fee > 0 && !waive ? 'Select and send payment link' : 'Select and create student account'}</button>
               </div>
             ) : <div className="alert ok">This applicant is already a student.</div>}

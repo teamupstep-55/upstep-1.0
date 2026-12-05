@@ -187,7 +187,8 @@ def convert(aid):
     if mentor_id and not db.one("select 1 from users where id=%s and role='mentor' and is_active", (mentor_id,)):
         bad("Choose a valid mentor.")
     start = pick_date(b.get("start_date"), "Start date", required=False)
-    if db.one("select 1 from users where lower(email)=%s", (a["email"].lower(),)):
+    existing = db.one("select id, role from users where lower(email)=%s", (a["email"].lower(),))
+    if existing and existing["role"] != "applicant":
         bad("A user with this email already exists.", 409)
     fee = services.setting_int("enrolment_fee_inr", 0)
     if fee > 0 and not b.get("waive_fee"):
