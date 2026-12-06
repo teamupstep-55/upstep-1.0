@@ -9,6 +9,7 @@
 The clock is kept by the server: a question that is not answered within 30 s (+2 s for network lag) counts as unanswered, even if the
 tab is closed or the browser is tampered with. Correct answers are never sent to the browser."""
 import calendar
+import os
 import random
 import re
 from datetime import datetime, timedelta, timezone
@@ -693,7 +694,7 @@ def get_completion_form(token):
         role=a["role_applied"],
         duration=f"{a['timeline_months']} month{'s' if int(a.get('timeline_months') or 1) > 1 else ''}",
         mcq_stage=a.get("mcq_stage"),
-        upi_id=services.os.environ.get("UPI_ID", "upstep@upi"),
+        upi_id=os.environ.get("UPI_ID", "upstep@upi"),
         upi_name=services.company(),
         cert_no=cert["cert_no"] if cert else None,
     )
