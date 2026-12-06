@@ -476,8 +476,7 @@ function Certificate({ data }) {
 
 function ProgramInner({ base, data, reload }) {
   const authCtx = useAuth()
-  const directTest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('start') === '1'
-  const [running, setRunning] = useState(() => !!(directTest && data.stage === 'test_open' && data.test?.can_start))
+  const [running, setRunning] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [party, setParty] = useState(data.stage === 'passed' || data.stage === 'completed')

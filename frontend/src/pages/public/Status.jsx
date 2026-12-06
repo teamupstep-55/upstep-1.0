@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api'
-import { PublicShell, usePageTitle } from '../../components/Public'
+import { usePageTitle } from '../../components/Public'
+import { UxPage } from '../../components/UxShell'
 import { Async, Err, Loading, useAction, useFetch, useToast } from '../../components/ui'
 import { fmtDateTime, fmtTime, parseYmd, ymd } from '../../util'
 import Program from './Program'
@@ -84,17 +85,12 @@ export default function Status() {
   const st = useFetch(`/applicant/${token}`)
   const pg = useFetch(`/applicant/${token}/program`)
   const program = pg.data && pg.data.enabled ? pg.data : null
-  const directTest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('start') === '1'
   const [taking, setTaking] = useState(false)
   const [result, setResult] = useState(null)
-
-  useEffect(() => {
-    if (directTest && st.data?.test?.available) setTaking(true)
-  }, [directTest, st.data?.test?.available])
   const finish = useCallback((r) => { setResult(r); setTaking(false); st.reload() }, [st])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <PublicShell>
-      <div className="page-w" style={{ maxWidth: 760, paddingTop: 28 }}>
+    <UxPage narrow>
+      <div style={{ paddingTop: 8 }}>
         <Async state={st}>
           {(d) => {
             const a = d.application
@@ -102,8 +98,8 @@ export default function Status() {
             const rejected = a.pipeline === 'rejected' || a.status === 'rejected'
             return (
               <>
-                <h1 style={{ fontSize: '2rem' }}>Hi {a.name.split(' ')[0]}, here is your application</h1>
-                <p className="muted">{a.role_applied}</p>
+                <h1 className="ux-h2" style={{ marginTop: 8 }}>Hi {a.name.split(' ')[0]}, here is your application</h1>
+                <p className="ux-lead" style={{ marginTop: 2 }}>{a.role_applied}</p>
                 {pg.loading && !pg.data ? <Loading /> : program ? <Program base={`/applicant/${token}`} data={program} reload={pg.reload} /> : (<>
                 {!rejected && <div className="stagebar" aria-label="Progress">{STAGES.map((s, i) => <span key={s} className={i < idx ? 'done' : i === idx ? 'now' : ''}>{s}</span>)}</div>}
 
@@ -162,6 +158,6 @@ export default function Status() {
           }}
         </Async>
       </div>
-    </PublicShell>
+    </UxPage>
   )
 }
