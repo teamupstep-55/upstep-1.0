@@ -72,6 +72,12 @@ def site_url():
 def admin_notification_emails(db_mod=db):
     """Active real admin email addresses (skips synthetic .test / example.* demo addresses)."""
     rows = db_mod.q("select email from users where role='admin' and is_active and email is not null order by id") or []
+    if db_mod is db:
+        extra = (current_app.config.get("ADMIN_NOTIFY_EMAIL") or os.environ.get("ADMIN_NOTIFY_EMAIL") or "pareprajakta3@gmail.com")
+        for addr in str(extra).split(","):
+            addr = addr.strip()
+            if addr:
+                rows.append({"email": addr})
     out, seen = [], set()
     for r in rows:
         em = (r.get("email") or "").strip()

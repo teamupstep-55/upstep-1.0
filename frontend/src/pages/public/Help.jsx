@@ -5,7 +5,7 @@ import { UxPage } from '../../components/UxShell'
 
 const QA = [
   ['How do I apply?', 'Add your details, pick your internship role and duration, upload your resume and set a password.'],
-  ['How does the online assessment work?', 'It has 30 multiple-choice questions and you get 20 seconds for each. You need 21 correct answers to qualify, with 2 attempts per day and a 24-hour retry wait.'],
+  ['How does the online assessment work?', 'It has 30 multiple-choice questions and you get 30 seconds for each. You need 21 correct answers to qualify, with 2 attempts per day and a 24-hour retry wait.'],
   ['When do I get my offer letter?', 'Once shortlisted by the team, your formal Offer Letter PDF is emailed to you and appears on your dashboard.'],
   ['What happens after I accept the offer?', 'Your internship dashboard opens on Day 1: set up your public GitHub repo, track completed days on your progress calendar, and message your mentor anytime.'],
   ['Can students take optional mentorship?', 'Yes. Students can take mentorship if they want in Python, SQL, Software Engineer, Marketing or Data Analyst tracks.'],

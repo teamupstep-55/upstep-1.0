@@ -20,7 +20,7 @@ export const STUDENT_REVIEWS = [
   ['mentorship', 'Data Analyst Mentorship', 'Mentor tips on cleaning messy CSVs and structuring dashboards improved my final project quality.'],
   ['mentorship', 'Marketing Mentorship', 'Optional mentorship helped me turn rough campaign ideas into measurable weekly experiments.'],
   ['mentorship', 'Full Stack Mentorship', 'Having a mentor check my stand-up and GitHub progress each week kept me accountable without pressure.'],
-  ['test', 'Online Assessment', '30 focused questions with a 20-second timer kept the test fair and fast—finished in 10 minutes.'],
+  ['test', 'Online Assessment', '30 focused questions with a 30-second timer kept the test fair and fast—finished in 15 minutes.'],
   ['test', 'Qualification Result', 'Instant score right after submitting the test—no weeks of waiting to know if you qualified.'],
   ['test', 'Offer Letter Flow', 'Scored above 21 and received the official Offer Letter PDF on my dashboard and email the very next day.'],
   ['test', 'Application & Test', 'Applying took 3 minutes and the assessment tested practical basics rather than trick questions.'],

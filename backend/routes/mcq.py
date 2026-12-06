@@ -1,12 +1,12 @@
 """Internship journey on the applicant's dashboard (login at /me, or the private link /status/<token> from older emails):
 
-  apply (creates the login) -> online test for their field (CS or Commerce) (30 questions, 20 s each, pass at 21, 2 attempts per day, then a 24-hour wait)
+  apply (creates the login) -> online test for their field (CS or Commerce) (30 questions, 30 s each, pass at 21, 2 attempts per day, then a 24-hour wait)
         -> qualification result -> shortlist / offer letter -> accept = TRAINING (weeks unlock in order)
         -> last week done = REAL-TIME PROJECT (repo for THEIR timeline only) -> submit the link -> admin approves -> COMPLETION CERTIFICATE.
 
   mcq_stage: test_open | cooldown | passed | offer_sent | training | working | submitted | completed
 
-The clock is kept by the server: a question that is not answered within 20 s (+2 s for network lag) counts as unanswered, even if the
+The clock is kept by the server: a question that is not answered within 30 s (+2 s for network lag) counts as unanswered, even if the
 tab is closed or the browser is tampered with. Correct answers are never sent to the browser."""
 import calendar
 import random
@@ -25,7 +25,7 @@ from security import _load_user, allow, bad
 bp = Blueprint("mcq", __name__, url_prefix="/api/applicant")
 
 TOTAL_QUESTIONS = 30
-SECONDS_PER_QUESTION = 20
+SECONDS_PER_QUESTION = 30
 GRACE_SECONDS = 2
 PASS_MARK = 21
 MAX_ATTEMPTS = 2
@@ -108,22 +108,31 @@ def add_months(d, months):
 
 # ===================================================================== picking and serving questions
 def _pick_questions(t, track, role=None):
-    """30 random questions: Python and Full Stack roles draw 30 random from their dedicated banks; others draw balanced topics for their track."""
+    """30 random questions: dedicated role banks draw 30 random from their 40-60 question pool; others draw balanced topics for their track."""
     ids = []
     r = (role or "").lower()
-    is_python_role = "python" in r
-    is_fullstack_role = ("full stack" in r) or ("fullstack" in r)
-    if is_python_role:
+    dedicated_topic = None
+    if "python" in r:
+        dedicated_topic = "python_basics"
+    elif "full stack" in r or "fullstack" in r:
+        dedicated_topic = "fullstack"
+    elif "frontend" in r:
+        dedicated_topic = "frontend_dev"
+    elif "software engineer" in r:
+        dedicated_topic = "software_eng"
+    elif "marketing" in r:
+        dedicated_topic = "digital_marketing"
+    elif "hr" in r or "operations" in r:
+        dedicated_topic = "hr_ops"
+    elif "ui/ux" in r or "uiux" in r or "designer" in r:
+        dedicated_topic = "uiux_designer"
+
+    if dedicated_topic:
         ids = [x["id"] for x in t.q(
-            "select id from mcq_questions where active and track='cs' and topic='python_basics' order by random() limit %s",
-            (TOTAL_QUESTIONS,),
+            "select id from mcq_questions where active and track='cs' and topic=%s order by random() limit %s",
+            (dedicated_topic, TOTAL_QUESTIONS),
         )]
-    elif is_fullstack_role:
-        ids = [x["id"] for x in t.q(
-            "select id from mcq_questions where active and track='cs' and topic='fullstack' order by random() limit %s",
-            (TOTAL_QUESTIONS,),
-        )]
-    if len(ids) < TOTAL_QUESTIONS and not (is_python_role or is_fullstack_role):
+    if len(ids) < TOTAL_QUESTIONS and not dedicated_topic:
         for topic, n in TRACK_QUOTAS.get(track, TRACK_QUOTAS["cs"]).items():
             ids += [x["id"] for x in t.q("select id from mcq_questions where active and track=%s and topic=%s order by random() limit %s", (track, topic, n))]
     if len(ids) < TOTAL_QUESTIONS:

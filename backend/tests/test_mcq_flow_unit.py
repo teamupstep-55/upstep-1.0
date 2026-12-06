@@ -215,7 +215,7 @@ def test_python_role_picks_30_random_from_60_python_basics():
     picked = mcq._pick_questions(_PickTx(), "cs", role="Backend Developer (Python)")
     assert len(picked) == 30
     assert len(seen_sql) == 1
-    assert "topic='python_basics'" in seen_sql[0][0] and seen_sql[0][1] == (30,)
+    assert "topic=%s" in seen_sql[0][0] and seen_sql[0][1] == ("python_basics", 30)
 
 
 def test_fullstack_role_picks_30_random_from_40_fullstack():
@@ -236,7 +236,7 @@ def test_fullstack_role_picks_30_random_from_40_fullstack():
     picked = mcq._pick_questions(_PickTx(), "cs", role="Full Stack Developer")
     assert len(picked) == 30
     assert len(seen_sql) == 1
-    assert "topic='fullstack'" in seen_sql[0][0] and seen_sql[0][1] == (30,)
+    assert "topic=%s" in seen_sql[0][0] and seen_sql[0][1] == ("fullstack", 30)
 
 
 def test_notify_admins_application_skips_demo_emails_and_sends_short_notice(monkeypatch):
@@ -274,15 +274,40 @@ def test_notify_admins_application_skips_demo_emails_and_sends_short_notice(monk
     assert "Test Status: Given - 25/30 (Passed)" in sent[1][2]
 
 
-def test_question_timer_is_20_seconds():
-    assert mcq.SECONDS_PER_QUESTION == 20
+def test_question_timer_is_30_seconds():
+    assert mcq.SECONDS_PER_QUESTION == 30
     class _QTx:
         def one(self, sql, params=()):
             return {"id": 1, "question": "Q?", "option_a": "A", "option_b": "B", "option_c": "C", "option_d": "D"}
     att = {"current_idx": 0, "question_ids": [1], "question_shown_at": datetime.now(timezone.utc)}
     payload = mcq._question_payload(_QTx(), att)
-    assert payload["seconds_per_question"] == 20
-    assert 18 <= payload["seconds_left"] <= 20
+    assert payload["seconds_per_question"] == 30
+    assert 28 <= payload["seconds_left"] <= 30
+
+
+def test_new_role_banks_have_50_unique_questions_and_pick_30():
+    import mcq_bank
+
+    banks = {
+        "Frontend Developer": (mcq_bank.FRONTEND_BANK, "frontend_dev"),
+        "Software Engineer Intern": (mcq_bank.SOFTWARE_ENG_BANK, "software_eng"),
+        "Digital Marketing": (mcq_bank.DIGITAL_MARKETING_BANK, "digital_marketing"),
+        "HR & Operations": (mcq_bank.HR_OPS_BANK, "hr_ops"),
+        "UI/UX Designer": (mcq_bank.UIUX_BANK, "uiux_designer"),
+    }
+    for role, (bank, topic) in banks.items():
+        assert len(bank) == 50, f"{role} expected 50 questions, got {len(bank)}"
+        assert len({q[1] for q in bank}) == 50, f"{role} has duplicate question text"
+
+        class _RoleTx:
+            def q(self, sql, params=()):
+                if "topic=%s" in sql:
+                    assert params[0] == topic
+                    return [{"id": 5000 + i} for i in range(params[1])]
+                return []
+
+        ids = mcq._pick_questions(_RoleTx(), "cs", role=role)
+        assert len(ids) == 30
 
 
 def test_convert_upgrades_existing_applicant_user_and_blocks_existing_student(monkeypatch):
