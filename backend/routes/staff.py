@@ -111,13 +111,15 @@ def resume(aid):
     return Response(data, mimetype=mime, headers={"Content-Disposition": f'attachment; filename="resume-{aid}.{ext}"'})
 
 
-def _shortlist_and_notify(aid, a, take_interview, note):
-    """Persist shortlist state; when no interview is requested, immediately release & email the Offer Letter."""
+def _shortlist_and_notify(aid, a, take_interview, note, mentor_id=None):
+    """Persist shortlist state + assigned mentor; when no interview is requested, immediately release & email the Offer Letter."""
     meta = site_settings()
     company = meta.get("company_name", "our team")
     marks = services.latest_marks(aid, db_mod=db)
+    effective_mentor = mentor_id or a.get("mentor_id")
     if take_interview:
-        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
+        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s, mentor_id=coalesce(%s, mentor_id) where id=%s",
+               (note, effective_mentor, aid))
         dash = f"{services.site_url()}/login"
         marks_line = f" Assessment Score: {marks['score']}/{marks['total']} ({marks['pct']:.1f}%)." if marks else ""
         body = (
@@ -132,12 +134,14 @@ def _shortlist_and_notify(aid, a, take_interview, note):
     if a.get("mcq_stage") in (None, "test_open", "cooldown", "passed", "offer_sent"):
         db.run(
             """update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s,
+                      mentor_id=coalesce(%s, mentor_id),
                       mcq_stage='offer_sent', offer_sent_at=coalesce(offer_sent_at, now()), offer_due_at=null
                where id=%s""",
-            (note, aid),
+            (note, effective_mentor, aid),
         )
     else:
-        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
+        db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s, mentor_id=coalesce(%s, mentor_id) where id=%s",
+               (note, effective_mentor, aid))
     subj, body, html, attachments = services.build_offer_letter_email(
         a, co=company, marks=marks, subject=f"You are shortlisted – Internship Offer Letter ({company})", meta=meta
     )
@@ -163,7 +167,13 @@ def update_application(aid):
     note = text(b, "admin_note", 2000) if "admin_note" in b else a["admin_note"]
     if status == "shortlisted":
         if a["status"] != "shortlisted" or b.get("send_email"):
-            email_status, offer_released = _shortlist_and_notify(aid, a, bool(b.get("take_interview")), note)
+            mentor_id = b.get("mentor_id") or a.get("mentor_id")
+            if not mentor_id or not db.one("select 1 from users where id=%s and role='mentor' and is_active", (mentor_id,)):
+                bad("Select an active mentor before shortlisting.")
+            if a.get("user_id"):
+                db.run("update users set mentor_id=%s where id=%s", (mentor_id, a["user_id"]))
+                ensure_mentor_channel(a["user_id"])
+            email_status, offer_released = _shortlist_and_notify(aid, a, bool(b.get("take_interview")), note, mentor_id=mentor_id)
             return jsonify(ok=True, email_status=email_status, offer_released=offer_released)
         db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
         return jsonify(ok=True, email_status=None, offer_released=False)
@@ -458,10 +468,29 @@ def _student_rows(extra_sql="", extra_args=()):
     rows = db.q(f"""select {cols} from users u left join users mu on mu.id=u.mentor_id
                     where u.role='student' {sql} {extra_sql} order by u.is_active desc, u.name""", args + tuple(extra_args))
     perf = performance_map([r["id"] for r in rows]) if rows else {}
+    approved_map = {}
+    if rows:
+        app_rows = db.q("""select ta.id, ta.student_id, ta.points, ta.feedback, ta.submission_link, ta.reviewed_at,
+                                  t.title, t.max_points
+                           from task_assignments ta join tasks t on t.id=ta.task_id
+                           where ta.student_id = any(%s) and ta.status='approved'
+                           order by ta.reviewed_at desc nulls last, ta.id desc""",
+                        ([r["id"] for r in rows],)) or []
+        for ar in app_rows:
+            approved_map.setdefault(ar["student_id"], []).append({
+                "id": ar["id"],
+                "title": ar["title"],
+                "points": ar["points"],
+                "max_points": ar["max_points"],
+                "feedback": ar["feedback"],
+                "submission_link": ar["submission_link"],
+                "reviewed_at": ar["reviewed_at"],
+            })
     for r in rows:
         p = perf.get(r["id"], {})
         r.update(day=day_number(r), performance=p.get("performance"), tasks_total=p.get("total", 0),
-                 tasks_done=p.get("approved", 0), tasks_overdue=p.get("overdue", 0))
+                 tasks_done=p.get("approved", 0), tasks_overdue=p.get("overdue", 0),
+                 approved_tasks=approved_map.get(r["id"], []))
     return rows
 
 
@@ -664,11 +693,12 @@ def delete_task(tid):
 @bp.get("/submissions")
 @auth("staff")
 def submissions():
-    sql, args = staff_scope("u")
-    rows = db.q(f"""select ta.id, ta.submission_text, ta.submission_link, ta.submitted_at, ta.is_late, ta.status, ta.ai_draft, t.rubric,
-                           t.title, t.max_points, t.due_date, u.name as student_name
-                    from task_assignments ta join tasks t on t.id=ta.task_id join users u on u.id=ta.student_id
-                    where ta.status='submitted' {sql} order by ta.submitted_at""", args)
+    if g.user["role"] != "mentor":
+        return jsonify(submissions=[])
+    rows = db.q("""select ta.id, ta.submission_text, ta.submission_link, ta.submitted_at, ta.is_late, ta.status, ta.ai_draft, t.rubric,
+                          t.title, t.max_points, t.due_date, u.name as student_name
+                   from task_assignments ta join tasks t on t.id=ta.task_id join users u on u.id=ta.student_id
+                   where ta.status='submitted' and u.mentor_id=%s order by ta.submitted_at""", (g.user["id"],))
     return jsonify(submissions=rows)
 
 
@@ -676,10 +706,14 @@ def submissions():
 @auth("staff")
 def review(aid):
     sql, args = staff_scope("u")
-    row = db.one(f"""select ta.id, ta.status, t.max_points from task_assignments ta join tasks t on t.id=ta.task_id
+    row = db.one(f"""select ta.id, ta.status, t.max_points, t.title as task_title,
+                            u.id as student_id, u.name as student_name, u.email as student_email, u.mentor_id
+                     from task_assignments ta join tasks t on t.id=ta.task_id
                      join users u on u.id=ta.student_id where ta.id=%s {sql}""", (aid,) + args)
     if not row:
         bad("Submission not found.", 404)
+    if g.user["role"] != "mentor" or row["mentor_id"] != g.user["id"]:
+        bad("Only the assigned mentor can review or approve this student's task.", 403)
     b = request.get_json(silent=True) or {}
     action = b.get("action")
     if action == "reopen":
@@ -692,6 +726,7 @@ def review(aid):
     if row["status"] not in ("submitted", "approved", "rework"):
         bad("The student has not submitted this task yet.")
     feedback = text(b, "feedback", 2000)
+    co = services.company()
     if action == "approve":
         try:
             pts = int(b.get("points"))
@@ -701,11 +736,48 @@ def review(aid):
             bad(f"Points must be between 0 and {row['max_points']}.")
         db.run("update task_assignments set status='approved', points=%s, feedback=%s, reviewed_at=now(), reviewed_by=%s where id=%s",
                (pts, feedback, g.user["id"], aid))
+        msg_txt = f"[Task approved] {row['task_title']} ({pts}/{row['max_points']} pts)" + (f" — {feedback}" if feedback else "")
+        try:
+            ch = ensure_mentor_channel(row["student_id"])
+            if ch:
+                db.run("insert into messages (channel_id, sender_id, body) values (%s,%s,%s)", (ch, g.user["id"], msg_txt))
+        except Exception:
+            pass
+        em = (row.get("student_email") or "").strip()
+        if em and not em.lower().endswith((".test", "@example.com", "@example.org", "@example.net")):
+            try:
+                mailer.send_mail(
+                    em,
+                    f"Task approved: {row['task_title']} – {co}",
+                    f"Hi {row['student_name']},\n\nYour mentor approved your task \"{row['task_title']}\" with {pts}/{row['max_points']} points.\n"
+                    + (f"Feedback: {feedback}\n" if feedback else "")
+                    + f"\nOpen your tasks: {services.site_url()}/app/tasks\n\n– {co}",
+                )
+            except Exception:
+                pass
     elif action == "rework":
         if not feedback:
             bad("Tell the student what to change.")
         db.run("update task_assignments set status='rework', points=null, feedback=%s, reviewed_at=now(), reviewed_by=%s where id=%s",
                (feedback, g.user["id"], aid))
+        try:
+            ch = ensure_mentor_channel(row["student_id"])
+            if ch:
+                db.run("insert into messages (channel_id, sender_id, body) values (%s,%s,%s)",
+                       (ch, g.user["id"], f"[Changes requested] {row['task_title']}: {feedback}"))
+        except Exception:
+            pass
+        em = (row.get("student_email") or "").strip()
+        if em and not em.lower().endswith((".test", "@example.com", "@example.org", "@example.net")):
+            try:
+                mailer.send_mail(
+                    em,
+                    f"Changes requested: {row['task_title']} – {co}",
+                    f"Hi {row['student_name']},\n\nYour mentor requested changes on \"{row['task_title']}\":\n{feedback}\n\n"
+                    f"Update your submission: {services.site_url()}/app/tasks\n\n– {co}",
+                )
+            except Exception:
+                pass
     else:
         bad("Invalid action.")
     return jsonify(ok=True)

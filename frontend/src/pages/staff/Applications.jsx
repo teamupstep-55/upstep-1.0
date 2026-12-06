@@ -30,6 +30,11 @@ function Detail({ id, onClose, onChanged }) {
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url) }, [preview])
 
   const setStatus = async (status, sendEmail = false) => {
+    const selectedMentor = mentor || st.data?.application?.mentor_id || ''
+    if (status === 'shortlisted' && (sendEmail || st.data.application.status !== 'shortlisted') && !selectedMentor) {
+      setError('Select an active mentor before shortlisting.')
+      return
+    }
     const r = await run(() => api(`/staff/applications/${id}`, {
       method: 'PATCH',
       body: {
@@ -37,6 +42,7 @@ function Detail({ id, onClose, onChanged }) {
         admin_note: note ?? st.data.application.admin_note ?? '',
         send_email: sendEmail,
         take_interview: takeInterview,
+        mentor_id: selectedMentor || null,
       },
     }))
     if (r) {
@@ -195,6 +201,12 @@ function Detail({ id, onClose, onChanged }) {
             )}
 
             <Field label="Private note (only admins see this)"><textarea className="input" defaultValue={a.admin_note || ''} onChange={(e) => setNote(e.target.value)} maxLength={2000} /></Field>
+            <Field label="Assign mentor (required before shortlisting)">
+              <select className="input" value={mentor || a.mentor_id || ''} onChange={(e) => setMentor(e.target.value)}>
+                <option value="">Select a mentor…</option>
+                {mentors.data?.mentors.filter((m) => m.is_active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </Field>
             <label className="consent" style={{ margin: '4px 0 10px' }}>
               <input type="checkbox" checked={takeInterview} onChange={(e) => setTakeInterview(e.target.checked)} />
               <span>Take interview (checked: HR interview email; unchecked: shortlist + release Offer Letter email now)</span>

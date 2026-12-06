@@ -27,7 +27,13 @@ export function Dock({ items, active }) {
       <div className="dk-bub" aria-hidden="true"><i /></div>
       {items.map((it, k) => {
         const cur = k === active ? 'page' : undefined
-        const body = <><Ico n={it.icon} /><span>{it.label}</span></>
+        const body = (
+          <>
+            <Ico n={it.icon} />
+            <span>{it.label}</span>
+            {it.badge > 0 && <b className="ux-wa-dock">{it.badge}</b>}
+          </>
+        )
         return it.to
           ? <Link key={it.label} to={it.to} className={`dk-t ${k === active ? 'on' : ''}`} aria-current={cur} onClick={it.onClick}>{body}</Link>
           : <button key={it.label} type="button" className={`dk-t ${k === active ? 'on' : ''}`} aria-current={cur} onClick={it.onClick}>{body}</button>
@@ -56,18 +62,20 @@ export function PublicDock() {
 }
 
 /* Intern + staff shell: 4 main pages + "More" sheet with every page and sign out */
-export function AppDock({ links, student }) {
+export function AppDock({ links, student, chatUnread = 0 }) {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [pathname])
   const main = student
     ? [['/app', 'Home', 'home', true], ['/app/tasks', 'Tasks', 'tasks'], ['/app/project', 'Project', 'case'], ['/app/chat', 'Chat', 'chat']]
-    : [['/admin', 'Overview', 'home', true], ['/admin/students', 'Students', 'team'], ['/admin/tasks', 'Tasks', 'tasks'], ['/admin/review', 'Review', 'check']]
+    : user.role === 'mentor'
+      ? [['/admin', 'Overview', 'home', true], ['/admin/students', 'Students', 'team'], ['/admin/review', 'Review', 'check'], ['/admin/chat', 'Chat', 'chat']]
+      : [['/admin', 'Overview', 'home', true], ['/admin/applications', 'Apply', 'plus'], ['/admin/students', 'Students', 'team'], ['/admin/chat', 'Chat', 'chat']]
   const hit = main.findIndex(([to, , , end]) => (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)))
   const active = open ? 4 : hit < 0 ? 4 : hit
   const items = [
-    ...main.map(([to, label, icon]) => ({ to, label, icon })),
+    ...main.map(([to, label, icon]) => ({ to, label, icon, badge: icon === 'chat' ? chatUnread : 0 })),
     { label: 'More', icon: 'more', onClick: () => setOpen((o) => !o) },
   ]
   return (

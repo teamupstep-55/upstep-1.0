@@ -40,6 +40,7 @@ export default function Students() {
   const mentors = useFetch(admin ? '/staff/mentors' : null)
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
+  const [approvedModal, setApprovedModal] = useState(null)
   const { error, run } = useAction()
   const patch = async (id, body) => { await run(() => api(`/staff/students/${id}`, { method: 'PATCH', body }), 'Saved'); st.reload() }
   return (
@@ -54,7 +55,7 @@ export default function Students() {
           const rows = d.students.filter((s) => `${s.name} ${s.college || ''}`.toLowerCase().includes(q.toLowerCase()))
           return rows.length === 0 ? <div className="box"><Empty title="No students yet">{admin ? 'Select applicants from the Applications page, or add a student directly.' : 'Admins will assign students to you.'}</Empty></div> : (
             <div className="scroll-x"><table className="tbl">
-              <thead><tr><th>Student</th>{admin && <th>Contact</th>}<th>Mentor</th><th>Programme</th><th>Performance</th><th>Decision</th></tr></thead>
+              <thead><tr><th>Student</th>{admin && <th>Contact</th>}<th>Mentor</th><th>Programme</th><th>Performance</th><th>Approved tasks</th><th>Decision</th></tr></thead>
               <tbody>
                 {rows.map((s) => (
                   <tr key={s.id} style={s.is_active ? undefined : { opacity: 0.55 }}>
@@ -71,6 +72,11 @@ export default function Students() {
                       <div className="small muted" style={{ marginTop: 4 }}>{s.day ? `Day ${s.day}` : 'Not started'}</div></td>
                     <td style={{ minWidth: 120 }}>{s.performance == null ? <span className="muted">No data</span> : <><b>{s.performance}%</b><div className="meter"><i style={{ width: `${s.performance}%` }} /></div></>}
                       <div className="small muted">{s.tasks_done}/{s.tasks_total} done{s.tasks_overdue ? `, ${s.tasks_overdue} overdue` : ''}</div></td>
+                    <td>
+                      <button type="button" className="btn ghost sm" onClick={() => setApprovedModal(s)}>
+                        {s.approved_tasks?.length || 0} approved
+                      </button>
+                    </td>
                     <td>{admin ? (
                       <select className="input" value={s.outcome} onChange={(e) => patch(s.id, { outcome: e.target.value })} aria-label={`Decision for ${s.name}`}>
                         {Object.entries(OUTCOME).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -83,6 +89,27 @@ export default function Students() {
         }}
       </Async>
       {adding && <AddStudent mentors={mentors.data?.mentors.filter((m) => m.is_active) || []} onClose={() => setAdding(false)} onDone={st.reload} />}
+      {approvedModal && (
+        <Modal title={`Approved tasks · ${approvedModal.name}`} onClose={() => setApprovedModal(null)}>
+          {!approvedModal.approved_tasks?.length ? <Empty title="No approved tasks yet">Tasks approved by the assigned mentor appear here.</Empty> : (
+            <ul className="list">
+              {approvedModal.approved_tasks.map((t) => (
+                <li key={t.id}>
+                  <div>
+                    <div className="t">{t.title}</div>
+                    <div className="small muted">
+                      {t.points}/{t.max_points} pts
+                      {t.feedback ? ` · ${t.feedback}` : ''}
+                    </div>
+                    {t.submission_link && <a className="small" href={t.submission_link} target="_blank" rel="noreferrer noopener">{t.submission_link}</a>}
+                  </div>
+                  <Badge tone="green">Approved</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
+      )}
     </>
   )
 }

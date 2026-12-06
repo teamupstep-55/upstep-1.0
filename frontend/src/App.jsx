@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { api } from './api'
 import { useAuth, useSite } from './auth'
 import { Brand } from './components/Brand'
 import { ThemeToggle } from './components/Theme'
@@ -38,6 +40,7 @@ import { ForgotPassword, Register, ResetPassword, VerifyEmail } from './pages/pu
 import Status from './pages/public/Status'
 import Me from './pages/public/Me'
 import Reviews from './pages/public/Reviews'
+import CompletionForm from './pages/public/CompletionForm'
 import Pay from './pages/public/Pay'
 import { CertificatePage, VerifyCertificate } from './pages/public/Certificate'
 import { AdReport, Advertise } from './pages/public/Advertise'
@@ -52,6 +55,45 @@ function Shell({ links }) {
   const nav = useNavigate()
   const loc = useLocation()
   const homePath = user.role === 'student' ? '/app' : '/admin'
+  const chatPath = user.role === 'student' ? '/app/chat' : '/admin/chat'
+  const [chatUnread, setChatUnread] = useState(0)
+  const [chatPop, setChatPop] = useState(null)
+  const prevMaxRef = useRef(0)
+
+  useEffect(() => {
+    if (!user?.id) return
+    const key = `upstep_chat_seen_${user.id}`
+    let dead = false
+    const check = async () => {
+      try {
+        const stored = Number(localStorage.getItem(key) || 0)
+        const d = await api(`/chat/unread?after=${stored}`)
+        if (dead) return
+        if (!stored && d.max_id) {
+          localStorage.setItem(key, String(d.max_id))
+          prevMaxRef.current = d.max_id
+          setChatUnread(0)
+          return
+        }
+        if (loc.pathname === chatPath) {
+          if (d.max_id) localStorage.setItem(key, String(d.max_id))
+          prevMaxRef.current = d.max_id || prevMaxRef.current
+          setChatUnread(0)
+          setChatPop(null)
+          return
+        }
+        setChatUnread(d.unread || 0)
+        if ((d.unread || 0) > 0 && d.latest && d.latest.id > prevMaxRef.current) {
+          prevMaxRef.current = d.latest.id
+          setChatPop(d.latest)
+        }
+      } catch { /* ignore transient poll errors */ }
+    }
+    check()
+    const id = setInterval(check, 12000)
+    return () => { dead = true; clearInterval(id) }
+  }, [user?.id, loc.pathname, chatPath])
+
   const goBack = () => {
     if (window.history.length > 1 && loc.pathname !== homePath) nav(-1)
     else nav(loc.pathname !== homePath ? homePath : '/')
@@ -62,7 +104,10 @@ function Shell({ links }) {
         <Brand />
         <nav aria-label="Main">
           {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nl ${isActive ? 'active' : ''}`}>{l.label}</NavLink>
+            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nl ${isActive ? 'active' : ''}`}>
+              <span>{l.label}</span>
+              {l.to === chatPath && chatUnread > 0 && <span className="ux-wa-badge" aria-label={`${chatUnread} unread messages`}>{chatUnread}</span>}
+            </NavLink>
           ))}
         </nav>
         <div className="who">
@@ -78,7 +123,19 @@ function Shell({ links }) {
         </div>
         <Outlet />
       </main>
-      <AppDock links={links} student={user.role === 'student'} />
+      {chatPop && loc.pathname !== chatPath && (
+        <div className="ux-wa-pop" role="status">
+          <button type="button" className="ux-wa-pop-body" onClick={() => { setChatPop(null); nav(chatPath) }}>
+            <span className="ux-wa-badge">{chatUnread || 1}</span>
+            <div>
+              <b>{chatPop.sender_name || 'New message'}</b>
+              <span>{chatPop.body}</span>
+            </div>
+          </button>
+          <button type="button" className="ux-wa-pop-x" aria-label="Dismiss" onClick={() => setChatPop(null)}>×</button>
+        </div>
+      )}
+      <AppDock links={links} student={user.role === 'student'} chatUnread={chatUnread} />
     </div>
   )
 }
@@ -94,7 +151,8 @@ const STAFF_LINKS = (role) => [
   { to: '/admin', label: 'Overview', end: true },
   ...(role === 'admin' ? [{ to: '/admin/applications', label: 'Applications' }] : []),
   { to: '/admin/students', label: 'Students' }, { to: '/admin/tasks', label: 'Tasks' },
-  { to: '/admin/review', label: 'Review work' }, { to: '/admin/groups', label: 'Groups' },
+  ...(role === 'mentor' ? [{ to: '/admin/review', label: 'Review work' }] : []),
+  { to: '/admin/groups', label: 'Groups' },
   { to: '/admin/schedule', label: 'Schedule' }, { to: '/admin/standups', label: 'Stand-ups' },
   { to: '/admin/chat', label: 'Chat' },
   ...(role === 'mentor' ? [{ to: '/admin/slots', label: 'Interview slots' }] : []),
@@ -159,6 +217,7 @@ export default function App() {
       <Route path="/refund" element={<Legal slug="refund" />} />
       <Route path="/internship-terms" element={<Legal slug="internship-terms" />} />
       <Route path="/status/:token" element={<Status />} />
+      <Route path="/completion-form/:token" element={<CompletionForm />} />
       <Route path="/me" element={<MeGuard />} />
       <Route path="/pay/:token" element={<Pay />} />
       <Route path="/verify/:no" element={<VerifyCertificate />} />

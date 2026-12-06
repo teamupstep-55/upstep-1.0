@@ -26,3 +26,5 @@ create table if not exists intern_weekly_updates (
 );
 
 alter table intern_weekly_updates enable row level security;
+
+alter table applications add column if not exists mentor_id bigint references users(id);

@@ -77,3 +77,45 @@ def send(cid):
                  (cid, g.user["id"], body))
     return jsonify(message={"id": row["id"], "body": body, "created_at": row["created_at"], "sender_id": g.user["id"],
                             "sender_name": g.user["name"], "sender_role": g.user["role"]}), 201
+
+
+@bp.get("/unread")
+@auth("student", "staff")
+def unread():
+    """Return unread message count and latest message across accessible channels since `after` message id."""
+    u = g.user
+    after = request.args.get("after", default=0, type=int) or 0
+    if u["role"] == "student":
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+                       from messages m
+                       join channels c on c.id=m.channel_id
+                       left join users su on su.id=m.sender_id
+                       left join student_groups gr on gr.id=c.group_id
+                       left join users s on s.id=c.student_id
+                       where (c.kind='general'
+                              or (c.kind='group' and c.group_id in (select group_id from group_members where student_id=%s))
+                              or (c.kind='mentor' and c.student_id=%s and s.mentor_id is not null))
+                         and m.sender_id is distinct from %s
+                       order by m.id desc limit 50""", (u["id"], u["id"], u["id"])) or []
+    elif u["role"] == "mentor":
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+                       from messages m
+                       join channels c on c.id=m.channel_id
+                       left join users su on su.id=m.sender_id
+                       left join student_groups gr on gr.id=c.group_id
+                       left join users s on s.id=c.student_id
+                       where (c.kind='general'
+                              or (c.kind='group' and gr.mentor_id=%s)
+                              or (c.kind='mentor' and s.mentor_id=%s))
+                         and m.sender_id is distinct from %s
+                       order by m.id desc limit 50""", (u["id"], u["id"], u["id"])) or []
+    else:
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+                       from messages m
+                       left join users su on su.id=m.sender_id
+                       where m.sender_id is distinct from %s
+                       order by m.id desc limit 50""", (u["id"],)) or []
+    max_id = rows[0]["id"] if rows else after
+    newer = [r for r in rows if r["id"] > after] if after > 0 else []
+    latest = newer[0] if newer else (rows[0] if rows else None)
+    return jsonify(unread=len(newer), max_id=max_id, latest=latest)

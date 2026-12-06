@@ -37,7 +37,7 @@ def ensure_schema(app):
     startup and, only if something is missing, runs the (idempotent) migration files. Set AUTO_MIGRATE=0 to switch it off."""
     try:
         db.one("select track, requires_test from open_roles limit 1")
-        db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at, project_repo_url from applications limit 1")
+        db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at, project_repo_url, mentor_id from applications limit 1")
         db.one("select application_id from intern_daily_logs limit 1")
         db.one("select application_id from intern_weekly_updates limit 1")
         if (db.one("select count(*) c from mcq_questions")["c"] == 0

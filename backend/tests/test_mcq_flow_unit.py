@@ -122,7 +122,17 @@ def test_patch_application_reports_email_status_and_supports_resend(monkeypatch)
         "status": "shortlisted", "pipeline": "shortlisted", "mcq_stage": "passed", "timeline_months": 3, "admin_note": "",
     }
     sql_runs = []
-    monkeypatch.setattr(staff.db, "one", lambda sql, params=(): {"id": 1, "role": "admin", "is_active": True} if "from users" in sql else dict(row))
+    monkeypatch.setattr(
+        staff.db,
+        "one",
+        lambda sql, params=(): (
+            {"id": 5, "role": "mentor", "is_active": True}
+            if "role='mentor'" in sql
+            else {"id": 1, "role": "admin", "is_active": True}
+            if "from users" in sql
+            else dict(row)
+        ),
+    )
     monkeypatch.setattr(staff.db, "run", lambda sql, params=(): sql_runs.append((sql, params)))
     monkeypatch.setattr(staff, "site_settings", lambda: {"company_name": "UpStep"})
     monkeypatch.setattr(staff.services, "log_auto", lambda *a, **kw: None)
@@ -136,7 +146,7 @@ def test_patch_application_reports_email_status_and_supports_resend(monkeypatch)
         tok = make_token({"id": 1, "role": "admin"})
 
     c = app.test_client()
-    r = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": False},
+    r = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": False, "mentor_id": 5},
                 headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200
     assert r.json["email_status"] == "failed"
@@ -153,7 +163,7 @@ def test_patch_application_reports_email_status_and_supports_resend(monkeypatch)
     assert sent[0][4][0][1] == "application/pdf"
     assert sent[0][4][0][2].startswith(b"%PDF-")
 
-    r2 = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": True},
+    r2 = c.patch("/api/staff/applications/14", json={"status": "shortlisted", "send_email": True, "take_interview": True, "mentor_id": 5},
                  headers={"Authorization": f"Bearer {tok}"})
     assert r2.status_code == 200
     assert r2.json["offer_released"] is False

@@ -1,7 +1,9 @@
 """Admin screens for the internship programme: repos per track + timeline, MCQ results, submitted GitHub links."""
 from flask import Blueprint, jsonify, request
 
+import automation
 import db
+import mailer
 import services
 from routes import mcq
 from security import auth, bad, text
@@ -14,8 +16,13 @@ bp = Blueprint("intern_admin", __name__, url_prefix="/api/staff/internship")
 def overview():
     repos = db.q("select * from internship_repos order by track, timeline_months")
     submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, s.readme_confirmed, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage,
-                                 (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no
+                                 a.user_id,
+                                 (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no,
+                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id) as tasks_total,
+                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id and ta.status='approved') as tasks_approved
                           from repo_submissions s join applications a on a.id=s.application_id order by s.submitted_at desc limit 200""")
+    for sub in submissions:
+        sub["ready_for_admin_approval"] = (sub.get("tasks_total") or 0) == 0 or (sub.get("tasks_approved") or 0) >= (sub.get("tasks_total") or 0)
     candidates = db.q("""select a.id, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage, a.mcq_attempts_used, a.mcq_retry_after,
                                 a.offer_due_at, a.offer_sent_at, a.internship_started_at, a.completed_at, a.project_repo_url,
                                 (select count(*) from training_progress p where p.application_id=a.id) as weeks_done,
@@ -77,8 +84,29 @@ def review(sid):
     db.run("update repo_submissions set review_status=%s, review_note=%s where id=%s", (status, text(b, "note", 1000) or None, sid))
     cert = None
     if status == "approved":
-        db.run("update applications set mcq_stage='completed', completed_at=now() where id=%s", (a["id"],))
-        cert = mcq.issue_certificate(a)
+        uid = a.get("user_id") or a.get("applicant_user_id")
+        if uid:
+            counts = db.one(
+                "select count(*) as total, count(*) filter (where status='approved') as approved from task_assignments where student_id=%s",
+                (uid,),
+            )
+            if counts and (counts["total"] or 0) > (counts["approved"] or 0):
+                bad("Cannot approve final certificate yet: the student must complete all tasks and the assigned mentor must approve all of them first.", 409)
+        db.run("update applications set mcq_stage='completion_form', completed_at=coalesce(completed_at, now()) where id=%s", (a["id"],))
+        tok = automation.ensure_token(a["id"])
+        co = services.company()
+        form_url = f"{services.site_url()}/completion-form/{tok}"
+        mailer.send_mail(
+            a["email"],
+            f"Congratulations on completing your internship – Final Form ({co})",
+            f"Hi {a['name']},\n\n"
+            f"Congratulations on completing all your tasks and finishing your {a['timeline_months']}-month {a['role_applied']} internship at {co}!\n\n"
+            f"Please complete the final completion form (Name, Email ID, Role, Duration, Scan & Pay, and Submit) here:\n"
+            f"{form_url}\n\n"
+            f"Once you submit the form, your Completion Letter will be generated and emailed to you.\n\n– {co}",
+        )
+        services.log_auto("final_approved_form_sent", f"{a['name']} final internship approved; completion form emailed", "application", a["id"])
+        return jsonify(ok=True, form_sent=True, cert_no=None)
     else:
         db.run("update applications set mcq_stage='working' where id=%s and mcq_stage='submitted'", (a["id"],))
         services.log_auto("changes_requested", f"Changes requested for {a['name']}'s project", "application", a["id"])

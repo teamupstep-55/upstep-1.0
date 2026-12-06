@@ -324,7 +324,7 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
         bad("A user with this email already exists.", 409)
     if mentor_id and not db.one("select 1 from users where id=%s and role='mentor' and is_active", (mentor_id,)):
         bad("Choose a valid mentor.")
-    mentor_id = mentor_id or pick_mentor()
+    mentor_id = mentor_id or a.get("mentor_id") or pick_mentor()
     start = start_date or today()
     tpl = default_template_id()
     tdays = max(28, int(a.get("timeline_months") or 1) * 30)
@@ -389,7 +389,7 @@ def ensure_student_enrolled_for_intern(aid, how="accepted offer"):
     if a.get("user_id"):
         u = db.one("select * from users where id=%s", (a["user_id"],))
         if u and u["role"] == "applicant":
-            mentor_id = u.get("mentor_id") or pick_mentor()
+            mentor_id = u.get("mentor_id") or a.get("mentor_id") or pick_mentor()
             tdays = max(28, int(a.get("timeline_months") or 1) * 30)
             db.run("update users set role='student', mentor_id=coalesce(mentor_id,%s), training_days=%s where id=%s", (mentor_id, tdays, u["id"]))
             gid = pick_group(mentor_id)

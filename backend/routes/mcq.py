@@ -681,3 +681,44 @@ def issue_certificate(a):
            f"Anyone can verify it at: {services.site_url()}/verify/{row['cert_no']}\n\n– {co}"))
     services.log_auto("certificate_issued", f"{a['name']}: completion certificate {row['cert_no']}", "application", a["id"])
     return row
+
+
+@bp.get("/<token>/completion-form")
+def get_completion_form(token):
+    a = _load(token)
+    cert = db.one("select cert_no, issued_at from intern_certificates where application_id=%s", (a["id"],))
+    return jsonify(
+        name=a["name"],
+        email=a["email"],
+        role=a["role_applied"],
+        duration=f"{a['timeline_months']} month{'s' if int(a.get('timeline_months') or 1) > 1 else ''}",
+        mcq_stage=a.get("mcq_stage"),
+        upi_id=services.os.environ.get("UPI_ID", "upstep@upi"),
+        upi_name=services.company(),
+        cert_no=cert["cert_no"] if cert else None,
+    )
+
+
+@bp.post("/<token>/completion-form")
+def submit_completion_form(token):
+    a = _load(token)
+    if a.get("mcq_stage") not in ("completion_form", "submitted", "completed"):
+        bad("Your final submission must be approved by the admin first.", 409)
+    b = request.get_json(silent=True) or {}
+    name = str(b.get("name") or a["name"]).strip()[:120]
+    email = str(b.get("email") or a["email"]).strip()[:160]
+    role = str(b.get("role") or a["role_applied"]).strip()[:120]
+    duration = str(b.get("duration") or f"{a['timeline_months']} months").strip()[:60]
+    payment_ref = str(b.get("payment_ref") or "").strip()[:120]
+    if not name or not email or not role or not duration:
+        bad("Please fill in your name, email ID, role, and duration.")
+    if not payment_ref:
+        bad("Please enter your Scan & Pay transaction / UTR reference ID after payment.")
+    db.run(
+        "update applications set name=%s, role_applied=%s, mcq_stage='completed', completed_at=coalesce(completed_at, now()) where id=%s",
+        (name, role, a["id"]),
+    )
+    a_updated = db.one("select a.*, r.track from applications a left join open_roles r on r.title=a.role_applied where a.id=%s", (a["id"],)) or a
+    cert = issue_certificate(a_updated)
+    services.log_auto("completion_form_submitted", f"{name} submitted completion form (ref: {payment_ref}); certificate {cert['cert_no']}", "application", a["id"])
+    return jsonify(ok=True, cert_no=cert["cert_no"])

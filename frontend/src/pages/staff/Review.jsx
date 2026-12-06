@@ -11,8 +11,8 @@ function Item({ s, onDone }) {
   const getDraft = async () => { const r = await run(() => api(`/staff/assignments/${s.id}/ai-draft`, { method: 'POST' })); if (r) setDraft(r.draft) }
   const useDraft = () => { setPoints(draft.score); setFb(draft.feedback) }
   const act = async (action) => {
-    const r = await run(() => api(`/staff/assignments/${s.id}`, { method: 'PATCH', body: { action, points: Number(points), feedback: fb } }), action === 'approve' ? 'Approved' : 'Sent back for changes')
-    if (r) onDone()
+    const r = await run(() => api(`/staff/assignments/${s.id}`, { method: 'PATCH', body: { action, points: Number(points), feedback: fb } }), action === 'approve' ? 'Approved & student notified' : 'Sent back for changes')
+    if (r) onDone(s.id)
   }
   return (
     <div className="box">
@@ -41,12 +41,20 @@ function Item({ s, onDone }) {
 
 export default function Review() {
   const st = useFetch('/staff/submissions')
+  const [removed, setRemoved] = useState({})
+  const done = (id) => {
+    setRemoved((prev) => ({ ...prev, [id]: true }))
+    st.reload()
+  }
   return (
     <>
-      <PageHead title="Review work" sub="Submitted tasks waiting for your decision, oldest first." />
+      <PageHead title="Review work" sub="Submitted tasks waiting for your decision, oldest first. Only the assigned mentor can approve." />
       <Async state={st}>
-        {(d) => d.submissions.length === 0 ? <div className="box"><Empty title="Nothing to review">When students submit tasks they appear here.</Empty></div>
-          : d.submissions.map((s) => <Item key={s.id} s={s} onDone={st.reload} />)}
+        {(d) => {
+          const list = d.submissions.filter((s) => !removed[s.id])
+          return list.length === 0 ? <div className="box"><Empty title="Nothing to review">When students submit tasks they appear here.</Empty></div>
+            : list.map((s) => <Item key={s.id} s={s} onDone={done} />)
+        }}
       </Async>
     </>
   )

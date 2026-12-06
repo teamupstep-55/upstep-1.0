@@ -4,7 +4,7 @@ import { fmtDate, fmtDateTime } from '../../util'
 import { Async, Badge, Empty, Err, Field, PageHead, useAction, useFetch } from '../../components/ui'
 
 const TRACKS = { cs: 'Computer Science / IT', commerce: 'Commerce' }
-const STAGE = { test_open: ['Test open', 'blue'], cooldown: ['Waiting 2 days', 'red'], passed: ['Qualified, offer due', 'gold'], offer_sent: ['Offer sent', 'gold'], training: ['In training', 'blue'], working: ['On project', 'green'], submitted: ['Project submitted', 'green'], completed: ['Completed', 'green'] }
+const STAGE = { test_open: ['Test open', 'blue'], cooldown: ['Waiting 2 days', 'red'], passed: ['Qualified, offer due', 'gold'], offer_sent: ['Offer sent', 'gold'], training: ['In training', 'blue'], working: ['On project', 'green'], submitted: ['Project submitted', 'green'], completion_form: ['Completion form sent', 'gold'], completed: ['Completed', 'green'] }
 
 function RepoForm({ onSaved }) {
   const { busy, error, run } = useAction()
@@ -67,12 +67,21 @@ export default function InternAdmin() {
             <div className="box">
               <h3>Submitted GitHub links</h3>
               {!d.submissions.length ? <Empty title="Nothing submitted yet" /> : (
-                <div className="scroll-x"><table className="tbl"><thead><tr><th>Intern</th><th>Link</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+                <div className="scroll-x"><table className="tbl"><thead><tr><th>Intern</th><th>Link</th><th>Submitted</th><th>Tasks</th><th>Status</th><th></th></tr></thead>
                   <tbody>{d.submissions.map((s) => (
                     <tr key={s.id}><td><b>{s.name}</b><br /><span className="small muted">{s.role_applied} · {s.timeline_months} mo</span></td>
                       <td><a href={s.github_url} target="_blank" rel="noopener noreferrer">{s.github_url.replace('https://github.com/', '')}</a></td><td>{fmtDateTime(s.submitted_at)}</td>
+                      <td className="small">{s.tasks_approved || 0}/{s.tasks_total || 0} mentor-approved</td>
                       <td><Badge tone={s.review_status === 'approved' ? 'green' : s.review_status === 'changes_requested' ? 'red' : 'blue'}>{s.review_status.replace('_', ' ')}</Badge>{s.review_note && <div className="small muted">{s.review_note}</div>}</td>
-                      <td>{s.mcq_stage === 'completed' ? <span className="small">Certificate {s.cert_no}</span> : <><button className="btn sm gold" disabled={busy} onClick={() => review(s.id, 'approved')}>Approve + certificate</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={() => review(s.id, 'changes_requested')}>Ask for changes</button></>}</td></tr>
+                      <td>{s.mcq_stage === 'completed' ? <span className="small">Certificate {s.cert_no}</span> : s.mcq_stage === 'completion_form' ? <span className="small muted">Form emailed to student</span> : (
+                        <>
+                          {s.ready_for_admin_approval
+                            ? <button className="btn sm gold" disabled={busy} onClick={() => review(s.id, 'approved')}>Approve &amp; send form</button>
+                            : <span className="small muted">Waiting for mentor task approvals</span>}
+                          {' '}
+                          <button className="btn sm ghost" disabled={busy} onClick={() => review(s.id, 'changes_requested')}>Ask for changes</button>
+                        </>
+                      )}</td></tr>
                   ))}</tbody></table></div>
               )}
             </div>
