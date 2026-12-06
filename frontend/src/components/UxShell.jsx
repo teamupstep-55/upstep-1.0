@@ -33,12 +33,18 @@ export function UxPage({ children, narrow, bare }) {
         )}
         {children}
       </main>
-      {!bare && (
-        <footer className="ux-foot">
-          <div>© {new Date().getFullYear()} {site.company_name}{site.contact_email && <> · <a href={`mailto:${site.contact_email}`}>{site.contact_email}</a></>}</div>
-          <div className="links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link><Link to="/refund">Refunds</Link><Link to="/internship-terms">Internship terms</Link></div>
-        </footer>
-      )}
+      {!bare && (() => {
+        const email = (!site.contact_email || site.contact_email === 'hello@example.com') ? 'team.upstep@gmail.com' : site.contact_email
+        return (
+          <footer className="ux-foot">
+            <a href={`mailto:${email}`}>{email}</a>
+            <div className="links">
+              <span>“Build real projects, ship weekly, grow with mentorship.”</span>
+              <Link to="/internship-terms">Internship terms</Link>
+            </div>
+          </footer>
+        )
+      })()}
       <PublicDock />
     </div>
   )

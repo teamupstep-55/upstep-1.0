@@ -105,10 +105,10 @@ def apply():
         services.notify_admins_application(row, "Not given yet" if role_row["requires_test"] else "Not required for this role")
     except Exception:
         current_app.logger.exception("admin apply notification failed")
-    if role_row["requires_test"]:                    # software-engineer track: direct link opens the online test
+    if role_row["requires_test"]:                    # software-engineer track: sign in at /login to view and start the test on /me
         mailer.send_mail(email, f"Your {company} application and test link",
                          f"Hi {name},\n\nThank you for applying for {role} ({timeline}-month internship) at {company}.\n\n"
-                         f"Open your online assessment here: {link}\n\n- 30 multiple-choice questions, 30 seconds each\n- Pass mark: 21 out of 30\n"
+                         f"Sign in with this email to view your dashboard and start your online test: {services.site_url()}/login\n\n- 30 multiple-choice questions, 30 seconds each\n- Pass mark: 21 out of 30\n"
                          f"- 2 attempts per day (if you do not qualify, you can retake the test after 24 hours)\n- Pass, and our team will review your score for shortlisting\n\nGood luck!\n\n– {company}")
         return jsonify(message="We have received your application. Open your dashboard to take the online test.", status_url="/me", **(user_payload or {})), 201
     sent_test = services.automation_on() and automation.send_test_invite(row)
