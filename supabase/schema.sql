@@ -761,3 +761,14 @@ create table if not exists intern_daily_logs (
 );
 
 alter table intern_daily_logs enable row level security;
+
+create table if not exists intern_weekly_updates (
+  application_id bigint not null references applications(id) on delete cascade,
+  week_no int not null check (week_no between 1 and 52),
+  github_url text not null,
+  note text,
+  updated_at timestamptz not null default now(),
+  primary key (application_id, week_no)
+);
+
+alter table intern_weekly_updates enable row level security;

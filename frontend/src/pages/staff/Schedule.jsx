@@ -70,7 +70,7 @@ export default function Schedule() {
   }
   return (
     <>
-      <PageHead title="Schedule" sub="Classes, mock interviews, daily stand-ups and meetings. Students see them on their calendar."><button className="btn" onClick={() => setAdding(true)}>Schedule something</button></PageHead>
+      <PageHead title="Schedule" sub="Mock interviews, daily stand-ups and mentoring sessions."><button className="btn" onClick={() => setAdding(true)}>Schedule something</button></PageHead>
       <Err>{error}</Err>
       <Calendar reloadKey={key} onDeleteEvent={del} />
       {adding && <NewEvent onClose={() => setAdding(false)} onDone={() => setKey((k) => k + 1)} />}

@@ -43,14 +43,14 @@ export function PublicDock() {
     { to: '/', label: 'Home', icon: 'home', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
     { to: '/path', label: 'Path', icon: 'path' },
     { to: '/apply', label: 'Apply', icon: 'plus' },
-    { to: '/classes', label: 'Classes', icon: 'cal' },
+    { to: '/login', label: 'Sign in', icon: 'user' },
     { to: '/help', label: 'Help', icon: 'info' },
   ]
   let active = -1
   if (pathname === '/') active = 0
   else if (pathname.startsWith('/path')) active = 1
   else if (pathname.startsWith('/apply')) active = 2
-  else if (pathname.startsWith('/classes') || pathname.startsWith('/list-your-class')) active = 3
+  else if (pathname.startsWith('/login') || pathname.startsWith('/me')) active = 3
   else if (pathname.startsWith('/help')) active = 4
   return <Dock items={items} active={active} />
 }
@@ -62,7 +62,7 @@ export function AppDock({ links, student }) {
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [pathname])
   const main = student
-    ? [['/app', 'Home', 'home', true], ['/app/tasks', 'Tasks', 'tasks'], ['/app/calendar', 'Calendar', 'cal'], ['/app/chat', 'Chat', 'chat']]
+    ? [['/app', 'Home', 'home', true], ['/app/tasks', 'Tasks', 'tasks'], ['/app/project', 'Project', 'case'], ['/app/chat', 'Chat', 'chat']]
     : [['/admin', 'Overview', 'home', true], ['/admin/students', 'Students', 'team'], ['/admin/tasks', 'Tasks', 'tasks'], ['/admin/review', 'Review', 'check']]
   const hit = main.findIndex(([to, , , end]) => (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)))
   const active = open ? 4 : hit < 0 ? 4 : hit

@@ -83,7 +83,7 @@ def _load(token=None):
             bad("Please sign in again.", 401)
         if not allow(f"mcq-u:{u['id']}", 900, 3600):
             bad("Too many requests. Please wait a minute.", 429)
-        a = db.one(base + " where a.applicant_user_id=%s order by a.id desc limit 1", (u["id"],))
+        a = db.one(base + " where (a.applicant_user_id=%s or a.user_id=%s) order by a.id desc limit 1", (u["id"], u["id"]))
         if not a:
             bad("We could not find an application for this account. Apply first.", 404)
         return a
@@ -226,6 +226,52 @@ def job_offer_letters():
     return n
 
 
+def internship_dashboard_data(a, stage=None, db_mod=db):
+    """Build weekly GitHub progress, Day-1 repo, mentor info, weekly tasks, and final submission status."""
+    stage = stage or a.get("mcq_stage")
+    start_dt, end_dt, total_days, current_day = _internship_span(a)
+    months = int(a.get("timeline_months") or 1)
+    total_weeks = max(4, months * 4)
+    current_week = min(total_weeks, max(1, ((current_day - 1) // 7) + 1))
+    logs = db_mod.q("select day_no, completed, mentor_note, updated_at from intern_daily_logs where application_id=%s order by day_no", (a["id"],)) or []
+    completed_days = [r["day_no"] for r in logs if r.get("completed")]
+    weekly_updates = db_mod.q("select week_no, github_url, note, updated_at from intern_weekly_updates where application_id=%s order by week_no", (a["id"],)) or []
+    uid = a.get("user_id") or a.get("applicant_user_id")
+    mentor = db_mod.one("select m.name from users u join users m on m.id=u.mentor_id where u.id=%s", (uid,)) if uid else None
+    weekly_tasks = (
+        db_mod.q(
+            """select ta.id, ta.status, t.title, t.description, t.due_date, t.max_points
+               from task_assignments ta join tasks t on t.id=ta.task_id
+               where ta.student_id=%s order by t.due_date, ta.id limit 20""",
+            (uid,),
+        )
+        or []
+    ) if uid else []
+    sub_row = db_mod.one("select github_url, submitted_at, review_status, review_note, readme_confirmed from repo_submissions where application_id=%s", (a["id"],))
+    repo_row = db_mod.one("select title, github_url, instructions from internship_repos where track=%s and timeline_months=%s and active", (a.get("track"), a.get("timeline_months")))
+    return {
+        "start_date": start_dt.isoformat(),
+        "end_date": end_dt.isoformat(),
+        "total_days": total_days,
+        "current_day": current_day,
+        "total_weeks": total_weeks,
+        "current_week": current_week,
+        "completed_days": completed_days,
+        "completed_count": len(completed_days),
+        "logs": logs,
+        "weekly_updates": weekly_updates,
+        "weekly_tasks": weekly_tasks,
+        "project_repo_url": a.get("project_repo_url"),
+        "project_repo_saved_at": a.get("project_repo_saved_at"),
+        "final_unlocked": current_day >= total_days or stage in ("submitted", "completed") or (sub_row or {}).get("review_status") == "changes_requested",
+        "readme_confirmed": bool((sub_row or {}).get("readme_confirmed")),
+        "submission": sub_row,
+        "repo": repo_row,
+        "help_email": "team.upstep@gmail.com",
+        "mentor_name": mentor["name"] if mentor else None,
+    }
+
+
 # ===================================================================== dashboard data
 def _program(a):
     if not a["requires_test"]:
@@ -268,27 +314,9 @@ def _program(a):
                            "weeks": [{"n": i, "title": w["title"], "text": w["text"], "items": w["items"], "done_at": done.get(i),
                                       "state": "done" if i in done else ("open" if stage == "training" and i == len(done) + 1 else "locked")}
                                      for i, w in enumerate(weeks, 1)]}
-        start_dt, end_dt, total_days, current_day = _internship_span(a)
-        logs = db.q("select day_no, completed, mentor_note, updated_at from intern_daily_logs where application_id=%s order by day_no", (a["id"],)) or []
-        completed_days = [r["day_no"] for r in logs if r.get("completed")]
-        uid = a.get("user_id") or a.get("applicant_user_id")
-        mentor = db.one("select m.name from users u join users m on m.id=u.mentor_id where u.id=%s", (uid,)) if uid else None
-        sub_row = db.one("select github_url, submitted_at, review_status, review_note, readme_confirmed from repo_submissions where application_id=%s", (a["id"],)) if stage in ("working", "submitted", "completed") else None
-        out["dashboard"] = {
-            "start_date": start_dt.isoformat(),
-            "end_date": end_dt.isoformat(),
-            "total_days": total_days,
-            "current_day": current_day,
-            "completed_days": completed_days,
-            "completed_count": len(completed_days),
-            "logs": logs,
-            "project_repo_url": a.get("project_repo_url"),
-            "project_repo_saved_at": a.get("project_repo_saved_at"),
-            "final_unlocked": current_day >= total_days or stage in ("submitted", "completed"),
-            "readme_confirmed": bool((sub_row or {}).get("readme_confirmed")),
-            "help_email": "team.upstep@gmail.com",
-            "mentor_name": mentor["name"] if mentor else None,
-        }
+        dash = internship_dashboard_data(a, stage=stage, db_mod=db)
+        out["dashboard"] = dash
+        out["announcements"] = db.q("select id, title, body, created_at from announcements order by id desc limit 3") or []
     if stage in ("working", "submitted", "completed"):
         repo = db.one("select title, github_url, instructions from internship_repos where track=%s and timeline_months=%s and active", (a["track"], a["timeline_months"]))
         out["repo"] = repo                                   # ONLY the repo for this person's own timeline
@@ -392,6 +420,10 @@ def start_internship(token):
     if a["mcq_stage"] != "offer_sent":
         bad("Your offer letter is not available yet." if a["mcq_stage"] == "passed" else "You cannot start the internship yet.", 409)
     db.run("update applications set mcq_stage='training', internship_started_at=now(), training_started_at=now() where id=%s and mcq_stage='offer_sent'", (a["id"],))
+    try:
+        services.ensure_student_enrolled_for_intern(a["id"], how="accepted offer")
+    except Exception:
+        pass
     services.log_auto("internship_start", f"{a['name']} accepted the offer and started training ({a['timeline_months']} months)", "application", a["id"])
     return jsonify(ok=True)
 
@@ -454,6 +486,71 @@ def save_project_repo(token):
     db.run("update applications set project_repo_url=%s, project_repo_saved_at=now() where id=%s", (url, a["id"]))
     services.log_auto("repo_linked", f"{a['name']} saved Day-1 repo {url}", "application", a["id"])
     return jsonify(ok=True, project_repo_url=url)
+
+
+@bp.post("/<token>/internship/weekly")
+@bp.post("/me/internship/weekly", defaults={"token": None})
+def save_weekly_update(token):
+    """Save a weekly GitHub repo update and note for the mentor."""
+    a = _load(token)
+    if a["mcq_stage"] not in ("training", "working", "submitted"):
+        bad("Accept the offer first.", 409)
+    body = request.get_json(silent=True) or {}
+    try:
+        week_no = int(body.get("week_no"))
+    except (TypeError, ValueError):
+        bad("Choose a valid week.")
+    _, _, total_days, current_day = _internship_span(a)
+    total_weeks = max(4, int(a.get("timeline_months") or 1) * 4)
+    current_week = min(total_weeks, max(1, ((current_day - 1) // 7) + 1))
+    if week_no < 1 or week_no > total_weeks:
+        bad("Invalid week number.")
+    if week_no > current_week:
+        bad(f"Week {week_no} opens later. You are currently in Week {current_week}.", 409)
+    url = str(body.get("github_url") or "").strip()
+    if not valid_link(a["track"], url):
+        bad("Paste the link of your GitHub repository, for example https://github.com/your-name/your-project" if a["track"] == "cs"
+            else "Paste a link to your work: GitHub, Google Drive / Docs / Sheets, OneDrive, Notion, Dropbox or Canva.")
+    note = str(body.get("note") or "").strip()[:1500]
+    db.run(
+        """insert into intern_weekly_updates (application_id, week_no, github_url, note, updated_at)
+           values (%s,%s,%s,%s,now())
+           on conflict (application_id, week_no)
+           do update set github_url=excluded.github_url, note=excluded.note, updated_at=now()""",
+        (a["id"], week_no, url, note or None),
+    )
+    if not a.get("project_repo_url"):
+        db.run("update applications set project_repo_url=%s, project_repo_saved_at=now() where id=%s", (url, a["id"]))
+    uid = a.get("user_id") or a.get("applicant_user_id")
+    if uid:
+        try:
+            ch = db.one("select id from chat_channels where student_id=%s order by id limit 1", (uid,))
+            if ch:
+                db.run("insert into messages (channel_id, sender_id, body) values (%s,%s,%s)",
+                       (ch["id"], uid, f"[Week {week_no} GitHub update] {note or 'Updated repo'} - {url}"))
+        except Exception:
+            pass
+    try:
+        recipients = []
+        if uid:
+            m = db.one("select m.email from users u join users m on m.id=u.mentor_id where u.id=%s and m.is_active", (uid,))
+            if m and m.get("email") and not m["email"].lower().endswith((".test", "@example.com", "@example.org", "@example.net")):
+                recipients.append(m["email"])
+        if not recipients:
+            recipients = services.admin_notification_emails()
+        co = services.company()
+        for to in recipients:
+            mailer.send_mail(
+                to,
+                f"Week {week_no} GitHub update: {a['name']} - {a['role_applied']}",
+                f"Intern: {a['name']} ({a['email']})\nRole: {a['role_applied']}\nWeek: {week_no} of {total_weeks}\nRepo: {url}\n"
+                + (f"Update: {note}\n" if note else "")
+                + f"\n- {co}",
+            )
+    except Exception:
+        pass
+    services.log_auto("weekly_update", f"{a['name']} updated Week {week_no} GitHub repo", "application", a["id"])
+    return jsonify(ok=True, week_no=week_no, github_url=url, note=note or None)
 
 
 @bp.post("/<token>/internship/day")

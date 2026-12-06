@@ -1,6 +1,7 @@
-import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth, useSite } from './auth'
 import { Brand } from './components/Brand'
+import { ThemeToggle } from './components/Theme'
 import { AppDock } from './components/Dock'
 import Home from './pages/public/Home'
 import PathPage from './pages/public/PathPage'
@@ -10,6 +11,7 @@ import Login from './pages/public/Login'
 import ChangePassword from './pages/public/ChangePassword'
 import Dashboard from './pages/student/Dashboard'
 import MyTasks from './pages/student/Tasks'
+import ProjectRepo from './pages/student/ProjectRepo'
 import CalendarPage from './pages/student/CalendarPage'
 import ChatPage from './pages/student/ChatPage'
 import Standup from './pages/student/Standup'
@@ -31,18 +33,14 @@ import TestManager from './pages/staff/TestManager'
 import TestResults from './pages/staff/TestResults'
 import InternAdmin from './pages/staff/InternAdmin'
 import Interviews from './pages/staff/Interviews'
-import Classes from './pages/public/Classes'
-import ClassPage from './pages/public/ClassPage'
-import ListYourClass from './pages/public/ListYourClass'
-import ManageClass from './pages/public/ManageClass'
 import Legal from './pages/public/Legal'
 import { ForgotPassword, Register, ResetPassword, VerifyEmail } from './pages/public/Account'
 import Status from './pages/public/Status'
 import Me from './pages/public/Me'
+import Reviews from './pages/public/Reviews'
 import Pay from './pages/public/Pay'
 import { CertificatePage, VerifyCertificate } from './pages/public/Certificate'
 import { AdReport, Advertise } from './pages/public/Advertise'
-import DirectoryAdmin from './pages/staff/DirectoryAdmin'
 import Templates from './pages/staff/Templates'
 import Slots from './pages/staff/Slots'
 import Automation from './pages/staff/Automation'
@@ -51,6 +49,13 @@ import LegalAdmin from './pages/staff/LegalAdmin'
 
 function Shell({ links }) {
   const { user, logout } = useAuth()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const homePath = user.role === 'student' ? '/app' : '/admin'
+  const goBack = () => {
+    if (window.history.length > 1 && loc.pathname !== homePath) nav(-1)
+    else nav(loc.pathname !== homePath ? homePath : '/')
+  }
   return (
     <div className="app">
       <aside className="side">
@@ -65,8 +70,14 @@ function Shell({ links }) {
           <button onClick={logout}>Sign out</button>
         </div>
       </aside>
-      <header className="m-top"><Brand /><button className="btn ghost sm" onClick={logout}>Sign out</button></header>
-      <main className="main"><Outlet /></main>
+      <header className="m-top"><Brand /><div className="row" style={{ gap: 8 }}><ThemeToggle /><button className="btn ghost sm" onClick={logout}>Sign out</button></div></header>
+      <main className="main">
+        <div className="ux-back-row">
+          <button type="button" className="btn ghost sm" onClick={goBack} aria-label="Go back">← Back</button>
+          <ThemeToggle showLabel />
+        </div>
+        <Outlet />
+      </main>
       <AppDock links={links} student={user.role === 'student'} />
     </div>
   )
@@ -74,8 +85,9 @@ function Shell({ links }) {
 
 const STUDENT_LINKS = [
   { to: '/app', label: 'Home', end: true }, { to: '/app/tasks', label: 'My tasks' },
+  { to: '/app/project', label: 'Project & GitHub' },
   { to: '/app/test', label: 'Test' },
-  { to: '/app/calendar', label: 'Calendar' }, { to: '/app/chat', label: 'Chat' },
+  { to: '/app/chat', label: 'Chat' },
   { to: '/app/standup', label: 'Daily stand-up' }, { to: '/app/team', label: 'My team' },
 ]
 const STAFF_LINKS = (role) => [
@@ -90,7 +102,7 @@ const STAFF_LINKS = (role) => [
     { to: '/admin/tests', label: 'Tests' }, { to: '/admin/test-results', label: 'Test Results' }, { to: '/admin/intern-programme', label: 'Intern programme' },
     { to: '/admin/interviews', label: 'Interviews' },
     { to: '/admin/slots', label: 'Interview slots' },
-    { to: '/admin/directory', label: 'Class directory' }, { to: '/admin/templates', label: 'Task templates' },
+    { to: '/admin/templates', label: 'Task templates' },
     { to: '/admin/money', label: 'Money & certificates' }, { to: '/admin/automation', label: 'Automation' }, { to: '/admin/legal', label: 'Legal pages' },
     { to: '/admin/announcements', label: 'Announcements' }, { to: '/admin/mentors', label: 'Mentors' }, { to: '/admin/settings', label: 'Settings' },
   ] : []),
@@ -102,7 +114,7 @@ function Guard({ area }) {
   if (!ready) return <p style={{ padding: 40 }}>Loading…</p>
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (user.must_change_password) return <Navigate to="/change-password" replace />
-  if (user.role === 'member') return <Navigate to="/classes" replace />      // directory members have no dashboard
+  if (user.role === 'member') return <Navigate to="/" replace />
   if (user.role === 'applicant') return <Navigate to="/me" replace />         // applicants have their own dashboard
   const isStudent = user.role === 'student'
   if ((area === 'student') !== isStudent) return <Navigate to={isStudent ? '/app' : '/admin'} replace />
@@ -113,7 +125,7 @@ function MeGuard() {
   const { user, ready } = useAuth()
   if (!ready) return <p style={{ padding: 40 }}>Loading…</p>
   if (!user) return <Navigate to="/login" replace state={{ from: '/me' }} />
-  if (user.role !== 'applicant') return <Navigate to={user.role === 'student' ? '/app' : user.role === 'member' ? '/classes' : '/admin'} replace />
+  if (user.role !== 'applicant') return <Navigate to={user.role === 'student' ? '/app' : user.role === 'member' ? '/' : '/admin'} replace />
   return <Me />
 }
 
@@ -130,6 +142,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/path" element={<PathPage />} />
+      <Route path="/reviews" element={<Reviews />} />
       <Route path="/help" element={<Help />} />
       <Route path="/apply" element={<Apply />} />
       <Route path="/login" element={<Login />} />
@@ -137,12 +150,8 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
       <Route path="/verify-email/:token" element={<VerifyEmail />} />
-      <Route path="/classes" element={<Classes />} />
-      <Route path="/classes/in/:areaSlug" element={<Classes />} />
-      <Route path="/classes/topic/:topicSlug" element={<Classes />} />
-      <Route path="/classes/:slug" element={<ClassPage />} />
-      <Route path="/list-your-class" element={<ListYourClass />} />
-      <Route path="/manage/:token" element={<ManageClass />} />
+      <Route path="/classes/*" element={<Navigate to="/" replace />} />
+      <Route path="/list-your-class" element={<Navigate to="/" replace />} />
       <Route path="/advertise" element={<Advertise />} />
       <Route path="/ad-report/:token" element={<AdReport />} />
       <Route path="/terms" element={<Legal slug="terms" />} />
@@ -158,6 +167,7 @@ export default function App() {
       <Route path="/app" element={<Guard area="student" />}>
         <Route index element={<Dashboard />} />
         <Route path="tasks" element={<MyTasks />} />
+        <Route path="project" element={<ProjectRepo />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="standup" element={<Standup />} />
@@ -183,7 +193,6 @@ export default function App() {
         <Route path="intern-programme" element={<InternAdmin />} />
         <Route path="interviews" element={<Interviews />} />
         <Route path="slots" element={<Slots />} />
-        <Route path="directory" element={<DirectoryAdmin />} />
         <Route path="templates" element={<Templates />} />
         <Route path="money" element={<Money />} />
         <Route path="automation" element={<Automation />} />

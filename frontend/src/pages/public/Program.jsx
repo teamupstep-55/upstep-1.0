@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../auth'
 import { api } from '../../api'
 import { Loading } from '../../components/ui'
 
@@ -135,28 +136,72 @@ const addDaysLocal = (dt, n) => new Date(dt.getFullYear(), dt.getMonth(), dt.get
 const fmtShortDate = (dt) => dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 const fmtMonthYear = (dt) => dt.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
+export function WeeklyRepoBox({ dash, base, reload, track, onSuccess, onError }) {
+  const totalWeeks = dash.total_weeks || 4
+  const currentWeek = dash.current_week || 1
+  const cs = track !== 'commerce'
+  const updates = dash.weekly_updates || []
+  const [weekNo, setWeekNo] = useState(currentWeek)
+  const existing = updates.find((u) => u.week_no === weekNo)
+  const [url, setUrl] = useState(existing?.github_url || dash.project_repo_url || '')
+  const [note, setNote] = useState(existing?.note || '')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const match = (dash.weekly_updates || []).find((u) => u.week_no === weekNo)
+    setUrl(match?.github_url || dash.project_repo_url || '')
+    setNote(match?.note || '')
+  }, [weekNo, dash.project_repo_url, JSON.stringify(updates)])
+
+  const submitWeekly = async (e) => {
+    e.preventDefault()
+    setBusy(true); onError && onError('')
+    try {
+      await api(`${base}/internship/weekly`, { method: 'POST', body: { week_no: weekNo, github_url: url.trim(), note: note.trim() } })
+      onSuccess && onSuccess(`Week ${weekNo} GitHub repo updated!`)
+      reload && reload()
+    } catch (err) {
+      onError && onError(err.message)
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 10 }}>
+        <h3 style={{ margin: 0 }}>Weekly GitHub Update</h3>
+        <select className="input" style={{ width: 'auto', minHeight: 36, padding: '4px 10px', fontSize: '0.88rem' }} value={weekNo} onChange={(e) => setWeekNo(Number(e.target.value))} aria-label="Select week">
+          {Array.from({ length: currentWeek }, (_, i) => i + 1).reverse().map((wn) => (
+            <option key={wn} value={wn}>Week {wn} of {totalWeeks}</option>
+          ))}
+        </select>
+      </div>
+      <form onSubmit={submitWeekly} style={{ display: 'grid', gap: 10 }}>
+        <input className="input" type="url" required maxLength={300} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={cs ? 'https://github.com/username/repo' : 'Project link'} aria-label="Weekly GitHub repo link" />
+        <textarea className="input" style={{ minHeight: 68 }} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Week ${weekNo} GitHub changes / progress...`} aria-label="Weekly update note" />
+        <div><button className="btn sm" disabled={busy || !url.trim()}>{existing ? `Update Week ${weekNo}` : `Submit Week ${weekNo}`}</button></div>
+      </form>
+      {updates.length > 0 && (
+        <div className="ux-log-list" style={{ marginTop: 12 }}>
+          {updates.slice().reverse().slice(0, 6).map((u) => (
+            <div key={u.week_no} className="ux-log-item">
+              <b>Week {u.week_no}:</b> <a href={u.github_url} target="_blank" rel="noopener noreferrer">Repo ↗</a>{u.note ? ` · ${u.note}` : ''}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function InternWorkspace({ base, data, reload, tab, setTab }) {
   const d = data.dashboard || {}
   const totalDays = d.total_days || (data.timeline_months || 1) * 30
   const currentDay = d.current_day || 1
+  const totalWeeks = d.total_weeks || Math.max(4, (data.timeline_months || 1) * 4)
+  const currentWeek = d.current_week || 1
   const cs = data.track === 'cs'
   const startDt = useMemo(() => parseIsoDate(d.start_date), [d.start_date])
 
-  const dayList = useMemo(() => Array.from({ length: totalDays }, (_, i) => {
-    const dt = addDaysLocal(startDt, i)
-    return { dayNo: i + 1, dt, ym: `${dt.getFullYear()}-${dt.getMonth()}` }
-  }), [startDt, totalDays])
-
-  const months = useMemo(() => {
-    const map = new Map()
-    dayList.forEach((x) => {
-      if (!map.has(x.ym)) map.set(x.ym, { ym: x.ym, year: x.dt.getFullYear(), month: x.dt.getMonth(), label: fmtMonthYear(x.dt) })
-    })
-    return Array.from(map.values())
-  }, [dayList])
-
-  const currentYm = dayList[currentDay - 1]?.ym
-  const [monthIdx, setMonthIdx] = useState(() => Math.max(0, months.findIndex((m) => m.ym === currentYm)))
   const [selectedDay, setSelectedDay] = useState(currentDay)
   const [repoUrl, setRepoUrl] = useState(d.project_repo_url || '')
   const [note, setNote] = useState('')
@@ -177,33 +222,9 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
     return m
   }, [d.logs])
 
-  const completedSet = useMemo(() => new Set(d.completed_days || []), [d.completed_days])
-  const pct = Math.round((completedSet.size / Math.max(1, totalDays)) * 100)
-  const activeMonth = months[monthIdx] || months[0]
-
-  const calendarCells = useMemo(() => {
-    if (!activeMonth) return []
-    const firstOfMonth = new Date(activeMonth.year, activeMonth.month, 1)
-    const daysInMonth = new Date(activeMonth.year, activeMonth.month + 1, 0).getDate()
-    const leadBlanks = firstOfMonth.getDay()
-    const byDate = new Map()
-    dayList.filter((x) => x.ym === activeMonth.ym).forEach((x) => byDate.set(x.dt.getDate(), x))
-    const cells = Array.from({ length: leadBlanks }, (_, i) => ({ blank: true, k: `b-${i}` }))
-    for (let dom = 1; dom <= daysInMonth; dom++) {
-      cells.push({ blank: false, dom, info: byDate.get(dom) || null, k: `d-${dom}` })
-    }
-    return cells
-  }, [activeMonth, dayList])
-
-  const toggleDay = async (dayNo) => {
-    if (dayNo > currentDay || busy) return
-    setBusy(`day-${dayNo}`); setError(''); setMsg('')
-    try {
-      await api(`${base}/internship/day`, { method: 'POST', body: { day_no: dayNo, completed: !completedSet.has(dayNo) } })
-      setSelectedDay(dayNo)
-      reload()
-    } catch (e) { setError(e.message) } finally { setBusy('') }
-  }
+  const weeklyUpdates = d.weekly_updates || []
+  const weeklyTasks = d.weekly_tasks || []
+  const pct = Math.round((weeklyUpdates.length / Math.max(1, totalWeeks)) * 100)
 
   const saveRepo = async (e) => {
     e.preventDefault()
@@ -221,7 +242,7 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
     if (!note.trim()) return
     setBusy('note'); setError(''); setMsg('')
     try {
-      await api(`${base}/internship/day`, { method: 'POST', body: { day_no: selectedDay, mentor_note: note.trim(), completed: completedSet.has(selectedDay) || selectedDay <= currentDay } })
+      await api(`${base}/internship/day`, { method: 'POST', body: { day_no: selectedDay, mentor_note: note.trim(), completed: true } })
       setNote('')
       setMsg(`Day ${selectedDay} update sent to your mentor.`)
       reload()
@@ -238,9 +259,9 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
     } catch (e) { setError(e.message) } finally { setBusy('') }
   }
 
-  const sub = data.submission
+  const sub = data.submission || d.submission
+  const briefRepo = data.repo || d.repo
   const canSubmit = Boolean(d.final_unlocked || sub?.review_status === 'changes_requested')
-  const selectedDt = addDaysLocal(startDt, selectedDay - 1)
   const sentNotes = (d.logs || []).filter((l) => l.mentor_note).slice().reverse()
   const helpEmail = d.help_email || 'team.upstep@gmail.com'
 
@@ -253,51 +274,29 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
     )
   }
 
-  const calendarBox = (
+  const weeklyTasksBox = (
     <div className="box">
       <div className="head" style={{ marginBottom: 10 }}>
-        <h3 style={{ margin: 0 }}>Progress Calendar</h3>
-        {activeMonth && (
-          <div className="ux-cal-nav">
-            {months.length > 1 && <button type="button" className="ux-cal-btn" disabled={monthIdx === 0} onClick={() => setMonthIdx((i) => i - 1)} aria-label="Previous month">‹</button>}
-            <span>{activeMonth.label}</span>
-            {months.length > 1 && <button type="button" className="ux-cal-btn" disabled={monthIdx >= months.length - 1} onClick={() => setMonthIdx((i) => i + 1)} aria-label="Next month">›</button>}
-          </div>
-        )}
+        <h3 style={{ margin: 0 }}>Weekly Tasks</h3>
+        <span className="badge blue">Week {currentWeek} / {totalWeeks}</span>
       </div>
-      <div className="ux-cal-wk">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <span key={i}>{w}</span>)}</div>
-      <div className="ux-cal-grid">
-        {calendarCells.map((c) => {
-          if (c.blank) return <div key={c.k} className="ux-cal-cell empty" />
-          const info = c.info
-          if (!info) return <div key={c.k} className="ux-cal-cell out"><span>{c.dom}</span></div>
-          const done = completedSet.has(info.dayNo)
-          const locked = info.dayNo > currentDay
-          const active = selectedDay === info.dayNo
-          return (
-            <div
-              key={c.k}
-              className={`ux-cal-cell in ${done ? 'done' : ''} ${locked ? 'locked' : ''} ${active ? 'sel' : ''}`}
-              onClick={() => !locked && setSelectedDay(info.dayNo)}
-              title={locked ? `Unlocks Day ${info.dayNo}` : `Day ${info.dayNo} (${fmtShortDate(info.dt)})`}
-            >
-              <div className="ux-cal-top">
-                <b>{c.dom}</b>
-                <input
-                  type="checkbox"
-                  checked={done}
-                  disabled={locked || busy === `day-${info.dayNo}`}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={() => toggleDay(info.dayNo)}
-                  aria-label={`Mark Day ${info.dayNo} completed`}
-                />
-              </div>
-              <small>D{info.dayNo}{logMap.get(info.dayNo)?.mentor_note ? '·💬' : ''}</small>
-            </div>
-          )
-        })}
-      </div>
+      {weeklyTasks.length === 0 ? (
+        <p className="small muted" style={{ margin: 0 }}>Weekly tasks assigned by our team will appear here.</p>
+      ) : (
+        <ul className="list">
+          {weeklyTasks.map((t) => (
+            <li key={t.id}>
+              <div><div className="t">{t.title}</div>{t.due_date && <span className="small muted">Due {fmtShortDate(parseIsoDate(t.due_date))} · {t.max_points} pts</span>}</div>
+              <span className={`badge ${t.status === 'approved' ? 'green' : t.status === 'submitted' ? 'blue' : 'gold'}`}>{t.status}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+  )
+
+  const weeklyRepoBox = (
+    <WeeklyRepoBox dash={d} base={base} reload={reload} track={data.track} onSuccess={setMsg} onError={setError} />
   )
 
   const repoSetupBox = (
@@ -311,11 +310,11 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
         <span className="ux-step-pill">2. Share link below</span>
         <span className="ux-step-pill">3. Understand tasks</span>
       </div>
-      {data.repo && (
+      {briefRepo && (
         <details className="alert info" style={{ marginBottom: 12 }}>
-          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tasks: {data.repo.title}</summary>
-          <div style={{ marginTop: 6 }}><a href={data.repo.github_url} target="_blank" rel="noopener noreferrer">{data.repo.github_url}</a></div>
-          {data.repo.instructions && <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{data.repo.instructions}</p>}
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tasks: {briefRepo.title}</summary>
+          <div style={{ marginTop: 6 }}><a href={briefRepo.github_url} target="_blank" rel="noopener noreferrer">{briefRepo.github_url}</a></div>
+          {briefRepo.instructions && <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{briefRepo.instructions}</p>}
         </details>
       )}
       <form onSubmit={saveRepo} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -392,8 +391,8 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
 
       <div className="journey">
         <div className="top">
-          <h2>Day {currentDay} of {totalDays}</h2>
-          <span className="sub">{completedSet.size}/{totalDays} completed ({pct}%)</span>
+          <h2>Week {currentWeek} of {totalWeeks} · Day {currentDay} of {totalDays}</h2>
+          <span className="sub">{weeklyUpdates.length}/{totalWeeks} weekly updates ({pct}%)</span>
         </div>
         <div className="ux-daybar" aria-label={`${pct}% completed`}><i style={{ width: `${pct}%` }} /></div>
       </div>
@@ -403,30 +402,49 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
 
       {tab === 'overview' && (
         <div className="cols">
-          <div className="box">
-            <div className="head" style={{ marginBottom: 14 }}>
-              <h3 style={{ margin: 0 }}>Today · Day {currentDay}</h3>
-              <span className="badge blue">{fmtShortDate(addDaysLocal(startDt, currentDay - 1))}</span>
+          <div>
+            <div className="box">
+              <div className="head" style={{ marginBottom: 14 }}>
+                <h3 style={{ margin: 0 }}>Quick Actions · Week {currentWeek}</h3>
+                <span className="badge blue">Day {currentDay}</span>
+              </div>
+              <ul className="list">
+                <li>
+                  <div><div className="t">Day 1 · GitHub Setup</div><span className="small muted">{d.project_repo_url ? 'Public repo linked' : 'Create public repo & share link'}</span></div>
+                  {setTab ? <button type="button" className="btn sm" onClick={() => setTab('day1')}>{d.project_repo_url ? 'View' : 'Start'}</button> : null}
+                </li>
+                <li>
+                  <div><div className="t">Weekly GitHub Update · Week {currentWeek}</div><span className="small muted">{weeklyUpdates.some((u) => u.week_no === currentWeek) ? 'Updated this week' : 'Update your GitHub repo link & progress'}</span></div>
+                  {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('weekly')}>Update</button> : null}
+                </li>
+                <li>
+                  <div><div className="t">Final Submission</div><span className="small muted">{sub ? sub.review_status.replace('_', ' ') : `Opens Day ${totalDays} (${fmtShortDate(parseIsoDate(d.end_date))})`}</span></div>
+                  {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('submit')}>Open</button> : null}
+                </li>
+              </ul>
             </div>
-            <ul className="list">
-              <li>
-                <div><div className="t">Day 1 · GitHub Setup</div><span className="small muted">{d.project_repo_url ? 'Public repo linked' : 'Create public repo & share link'}</span></div>
-                {setTab ? <button type="button" className="btn sm" onClick={() => setTab('day1')}>{d.project_repo_url ? 'View' : 'Start'}</button> : null}
-              </li>
-              <li>
-                <div><div className="t">Daily Update · Day {selectedDay}</div><span className="small muted">{logMap.get(selectedDay)?.mentor_note ? 'Sent for this day' : 'Message your mentor'}</span></div>
-                {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('mentor')}>Message</button> : null}
-              </li>
-              <li>
-                <div><div className="t">Final Submission</div><span className="small muted">{sub ? sub.review_status.replace('_', ' ') : `Opens Day ${totalDays} (${fmtShortDate(parseIsoDate(d.end_date))})`}</span></div>
-                {setTab ? <button type="button" className="btn ghost sm" onClick={() => setTab('submit')}>Open</button> : null}
-              </li>
-            </ul>
+            {data.announcements?.length > 0 && (
+              <div className="box">
+                <h3>Announcements</h3>
+                <ul className="list">
+                  {data.announcements.map((a) => (
+                    <li key={a.id} style={{ display: 'block' }}>
+                      <div className="t">{a.title}</div>
+                      {a.body && <p className="small" style={{ margin: '2px 0' }}>{a.body}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-          <div>{calendarBox}</div>
+          <div>
+            {weeklyTasksBox}
+            {weeklyRepoBox}
+          </div>
         </div>
       )}
       {tab === 'day1' && repoSetupBox}
+      {tab === 'weekly' && <div className="cols"><div>{weeklyTasksBox}</div><div>{weeklyRepoBox}</div></div>}
       {tab === 'mentor' && mentorBox}
       {tab === 'submit' && finalBox}
       {tab === 'help' && helpBox}
@@ -457,7 +475,9 @@ function Certificate({ data }) {
 }
 
 function ProgramInner({ base, data, reload }) {
-  const [running, setRunning] = useState(false)
+  const authCtx = useAuth()
+  const directTest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('start') === '1'
+  const [running, setRunning] = useState(() => !!(directTest && data.stage === 'test_open' && data.test?.can_start))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [party, setParty] = useState(data.stage === 'passed' || data.stage === 'completed')
@@ -466,7 +486,12 @@ function ProgramInner({ base, data, reload }) {
   const exit = () => { setRunning(false); reload() }
   const accept = async () => {
     setBusy(true); setError('')
-    try { await api(`${base}/internship/start`, { method: 'POST' }); setParty(true); reload() } catch (e) { setError(e.message) } finally { setBusy(false) }
+    try {
+      await api(`${base}/internship/start`, { method: 'POST' })
+      setParty(true)
+      if (authCtx?.refresh) await authCtx.refresh().catch(() => {})
+      reload()
+    } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   if (running) return <McqRunner base={base} onExit={exit} />
   const waiting = !!t.retry_after

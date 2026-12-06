@@ -23,16 +23,17 @@ beforeEach(() => tokenStore.clear())
 afterEach(cleanup)
 
 describe('public site', () => {
-  it('home page shows the 7-step flow, classes and apply button', async () => {
+  it('home page shows the 7-step flow, mentorship tracks and apply button', async () => {
     open('/')
     await see('Application and selection')
     expect(screen.getAllByText('Apply now').length).toBeGreaterThan(0)
-    for (const t of ['Online assessment', 'Qualification result', 'Offer letter', 'Training', 'Real-time project', 'Completion certificate']) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
-    expect(screen.getByText('Interview readiness')).toBeTruthy()
+    for (const t of ['Online assessment', 'Qualification result', 'Offer letter', 'Real-time project', 'Completion certificate']) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
+    expect(screen.getByText('Optional mentorship')).toBeTruthy()
+    expect(screen.getByText('Python')).toBeTruthy()
   })
   it('path and help pages open', async () => {
     open('/path')
-    await see('Inside the training')
+    await see('Your path')
     cleanup()
     open('/help')
     await see('When do I get my offer letter?')

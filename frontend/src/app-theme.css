@@ -155,3 +155,65 @@ textarea.input { min-height: 96px; }
 @media print {
   .dock, .m-top, .sheet-ov, .gz-top { display: none !important; }
 }
+
+/* ---------- dark theme across entire app (matches Home screen) */
+html[data-theme="dark"] {
+  --ink: #eef1fa; --ink-2: #cfd6e8; --muted: #a3adc4; --line: #ffffff1c;
+  --paper: #0b0f1c; --white: #151b2f;
+  --cobalt: #6d5dfc; --cobalt-d: #8b74ff; --sky: #6d5dfc24;
+  --marigold: #ffb21f; --marigold-soft: #ffb21f24;
+  --mint: #13a36e29; --mint-ink: #2ee6c8;
+  --rose: #d6323f26; --rose-ink: #ff8a93;
+  color-scheme: dark;
+}
+html[data-theme="dark"] body {
+  background: radial-gradient(900px 440px at 90% -10%, rgba(109, 93, 252, .22) 0, transparent 60%),
+              radial-gradient(600px 360px at 5% 35%, rgba(46, 230, 200, .12) 0, transparent 60%), #0b0f1c;
+  color: var(--ink);
+}
+html[data-theme="dark"] .side { background: #101629; color: var(--ink); border-right-color: var(--line); }
+html[data-theme="dark"] .side .brand svg rect { fill: #eef1fa; }
+html[data-theme="dark"] .side .brand svg path { stroke: #0b0f1c; }
+html[data-theme="dark"] .side a.nl { color: var(--muted); }
+html[data-theme="dark"] .side a.nl:hover { background: var(--sky); color: #fff; }
+html[data-theme="dark"] .side a.nl.active { background: linear-gradient(90deg, #4338ca, #6d5dfc); color: #fff; box-shadow: 0 10px 24px -10px #6d5dfc; }
+html[data-theme="dark"] .side .who button { background: #151b2f; color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .m-top { background: rgba(11, 15, 28, .92); border-bottom-color: var(--line); }
+html[data-theme="dark"] .box, html[data-theme="dark"] .stat, html[data-theme="dark"] .panel,
+html[data-theme="dark"] .group, html[data-theme="dark"] .form-card, html[data-theme="dark"] .aside-card,
+html[data-theme="dark"] .ccard, html[data-theme="dark"] .cal, html[data-theme="dark"] table.tbl {
+  background: #151b2f; border-color: var(--line); color: var(--ink); box-shadow: 0 12px 28px -18px rgba(0, 0, 0, .7);
+}
+html[data-theme="dark"] .tbl th, html[data-theme="dark"] .cal .dow { background: #1b233d; color: var(--ink-2); }
+html[data-theme="dark"] .tbl tr.click:hover td { background: #1b233d; }
+html[data-theme="dark"] .input, html[data-theme="dark"] select.input, html[data-theme="dark"] textarea.input {
+  background: #0f1526; border-color: #ffffff24; color: var(--ink);
+}
+html[data-theme="dark"] .btn.ghost, html[data-theme="dark"] .tab { background: #151b2f; border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] .tab.on { background: linear-gradient(90deg, #4338ca, #6d5dfc); border-color: transparent; color: #fff; }
+html[data-theme="dark"] .badge { background: #ffffff18; color: var(--ink-2); }
+html[data-theme="dark"] .badge.green { background: var(--mint); color: var(--mint-ink); }
+html[data-theme="dark"] .badge.red { background: var(--rose); color: var(--rose-ink); }
+html[data-theme="dark"] .badge.gold { background: var(--marigold-soft); color: #ffd479; }
+html[data-theme="dark"] .badge.blue { background: var(--sky); color: #b7b4ff; }
+html[data-theme="dark"] .modal { background: #151b2f; color: var(--ink); border: 1px solid var(--line); }
+html[data-theme="dark"] .chat { background: #151b2f; border-color: var(--line); }
+html[data-theme="dark"] .chat-side, html[data-theme="dark"] .msgs { background: #101629; }
+html[data-theme="dark"] .chat-side button.on { background: #151b2f; }
+html[data-theme="dark"] .msg .bub { background: #1e2744; color: var(--ink); }
+html[data-theme="dark"] .cal .day { background: #151b2f; color: var(--ink); }
+html[data-theme="dark"] .cal .day.out { background: #101629; color: var(--muted); }
+html[data-theme="dark"] .pchip { background: var(--sky); color: #b7b4ff; }
+html[data-theme="dark"] .dock { background: rgba(21, 27, 47, .96); border-color: var(--line); }
+html[data-theme="dark"] .sheet { background: #151b2f; color: var(--ink); }
+html[data-theme="dark"] .sheet-l { background: #101629; color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .ux-cal-cell.in { background: #101629; border-color: #ffffff20; color: var(--ink); }
+html[data-theme="dark"] .ux-cal-cell.in.done { background: #13a36e2e; border-color: #2ee6c888; color: #b6fff0; }
+html[data-theme="dark"] .ux-cal-cell.in.sel { outline: 2px solid #8b74ff; }
+html[data-theme="dark"] .ux-cal-cell small, html[data-theme="dark"] .ux-cal-nav { color: var(--muted); }
+html[data-theme="dark"] .ux-cal-btn { background: #101629; color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .ux-log-item { background: #1b233d; color: var(--ink); }
+html[data-theme="dark"] .ux-step-pill { background: #6d5dfc26; color: #c7c4ff; }
+html[data-theme="dark"] .ux-readme-chk { color: var(--ink); }
+.ux-back-row { margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ux-theme-btn { display: inline-flex; align-items: center; gap: 6px; }

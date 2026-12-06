@@ -159,7 +159,8 @@
 .ux-cal-cell.in.locked { opacity: .45; cursor: not-allowed; }
 .ux-cal-top { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
 .ux-cal-top b { font-size: .74rem; line-height: 1; }
-.ux-cal-top input { width: 13px; height: 13px; margin: 0; accent-color: #4338ca; cursor: pointer; }
+.ux-cal-top input { width: 16px; height: 16px; margin: 0; accent-color: #4338ca; cursor: pointer; flex: none; }
+.ux-cal-top input:disabled { cursor: not-allowed; opacity: .45; }
 .ux-cal-cell small { font-size: .62rem; color: #566178; line-height: 1; }
 .ux-log-list { margin-top: 10px; display: grid; gap: 6px; }
 .ux-log-item { font-size: .84rem; padding: 8px 12px; border-radius: 10px; background: #eceeff; color: #0f1a33; }

@@ -20,6 +20,25 @@ def me_payload(u):
     return out
 
 
+def _maybe_promote_intern(u):
+    if not u or u.get("role") != "applicant":
+        return u
+    app_row = db.one(
+        """select id from applications
+           where (applicant_user_id=%s or user_id=%s or lower(email)=%s)
+             and mcq_stage in ('training','working','submitted','completed')
+           order by id desc limit 1""",
+        (u["id"], u["id"], (u.get("email") or "").lower()),
+    )
+    if not app_row:
+        return u
+    try:
+        services.ensure_student_enrolled_for_intern(app_row["id"], how="accepted offer")
+        return db.one("select * from users where id=%s", (u["id"],)) or u
+    except Exception:
+        return u
+
+
 @bp.post("/login")
 def login():
     body = request.get_json(silent=True) or {}
@@ -30,13 +49,15 @@ def login():
     u = db.one("select * from users where lower(email)=%s", (email,))
     if not u or not u["is_active"] or not check_password_hash(u["password_hash"], pw):
         bad("Email or password is incorrect.", 401)
+    u = _maybe_promote_intern(u)
     return jsonify(token=make_token(u), user=me_payload(u))
 
 
 @bp.get("/me")
 @auth()
 def me():
-    return jsonify(user=me_payload(g.user))
+    u = _maybe_promote_intern(g.user)
+    return jsonify(user=me_payload(u))
 
 
 @bp.post("/change-password")

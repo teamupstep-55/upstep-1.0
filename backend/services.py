@@ -64,9 +64,9 @@ def site_url():
                 return f"{proto}://{host}"
     except Exception:
         pass
-    if current_app.config.get("PRODUCTION"):
-        return "https://upstep-1-0.onrender.com"
-    return cfg or "http://localhost:5173"
+    if current_app.config.get("TESTING"):
+        return cfg or "http://localhost:5173"
+    return "https://upstep-1-0.onrender.com"
 
 
 def admin_notification_emails(db_mod=db):
@@ -307,7 +307,7 @@ def pick_group(mentor_id):
     return r["id"] if r else None
 
 
-def enrol_application(aid, mentor_id=None, start_date=None, how="selected by admin"):
+def enrol_application(aid, mentor_id=None, start_date=None, how="selected by admin", send_email=True):
     a = db.one("select * from applications where id=%s", (aid,))
     if not a:
         bad("Application not found.", 404)
@@ -321,23 +321,24 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
     mentor_id = mentor_id or pick_mentor()
     start = start_date or today()
     tpl = default_template_id()
+    tdays = max(28, int(a.get("timeline_months") or 1) * 30)
     pw = None
     with db.tx() as t:
         if existing:
             u = t.one(
                 """update users set role='student', name=%s, phone=%s, college=%s, mentor_id=%s,
-                          start_date=%s, template_id=%s, is_active=true
+                          start_date=%s, training_days=%s, template_id=%s, is_active=true
                    where id=%s and role='applicant' returning id""",
-                (a["name"], a["phone"], a["college"], mentor_id, start, tpl, existing["id"]),
+                (a["name"], a["phone"], a["college"], mentor_id, start, tdays, tpl, existing["id"]),
             )
             if not u:
                 bad("A user with this email already exists.", 409)
         else:
             pw = temp_password()
             u = t.one(
-                """insert into users (name,email,phone,password_hash,role,college,mentor_id,start_date,must_change_password,template_id)
-                   values (%s,%s,%s,%s,'student',%s,%s,%s,true,%s) returning id""",
-                (a["name"], a["email"].lower(), a["phone"], generate_password_hash(pw), a["college"], mentor_id, start, tpl),
+                """insert into users (name,email,phone,password_hash,role,college,mentor_id,start_date,training_days,must_change_password,template_id)
+                   values (%s,%s,%s,%s,'student',%s,%s,%s,%s,true,%s) returning id""",
+                (a["name"], a["email"].lower(), a["phone"], generate_password_hash(pw), a["college"], mentor_id, start, tdays, tpl),
             )
         t.run("update applications set status='selected', pipeline='onboarded', user_id=%s where id=%s", (u["id"], aid))
         gid = pick_group(mentor_id)
@@ -358,18 +359,40 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
         f"Password: Use the password you created when applying.\n\n"
         f"Sign in at {site_url()}/login to open your student workspace.\n"
     )
-    email_status = mailer.send_mail(
-        a["email"], f"Welcome to {co} – your login",
-        f"Hi {a['name']},\n\nCongratulations! You have been shortlisted and selected for {a['role_applied']} at {co}.\n\n"
-        f"Role: {a['role_applied']}\n"
-        f"Shortlist Status: Shortlisted & Selected\n"
-        f"{marks_line}"
-        f"{login_block}"
-        f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
-    )
+    email_status = None
+    if send_email:
+        email_status = mailer.send_mail(
+            a["email"], f"Welcome to {co} – your login",
+            f"Hi {a['name']},\n\nCongratulations! You have been shortlisted and selected for {a['role_applied']} at {co}.\n\n"
+            f"Role: {a['role_applied']}\n"
+            f"Shortlist Status: Shortlisted & Selected\n"
+            f"{marks_line}"
+            f"{login_block}"
+            f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
+        )
     log_auto("enrolled", f"{a['name']} enrolled ({how}); mentor #{mentor_id or '-'}; {made} scheduled tasks", "application", aid, u["id"])
     return {"student_id": u["id"], "temp_password": pw, "upgraded": bool(existing), "email_status": email_status,
             "scheduled_tasks": made, "mentor_id": mentor_id}
+
+
+def ensure_student_enrolled_for_intern(aid, how="accepted offer"):
+    """Promote an intern who accepted an offer to a full student account (idempotent, no duplicate email)."""
+    a = db.one("select * from applications where id=%s", (aid,))
+    if not a:
+        return None
+    if a.get("user_id"):
+        u = db.one("select * from users where id=%s", (a["user_id"],))
+        if u and u["role"] == "applicant":
+            mentor_id = u.get("mentor_id") or pick_mentor()
+            tdays = max(28, int(a.get("timeline_months") or 1) * 30)
+            db.run("update users set role='student', mentor_id=coalesce(mentor_id,%s), training_days=%s where id=%s", (mentor_id, tdays, u["id"]))
+            gid = pick_group(mentor_id)
+            if gid:
+                db.run("insert into group_members (group_id, student_id) values (%s,%s) on conflict do nothing", (gid, u["id"]))
+            ensure_mentor_channel(u["id"])
+        return a["user_id"]
+    res = enrol_application(aid, how=how, send_email=False)
+    return res.get("student_id")
 
 
 # ------------------------------------------------------------------ certificates

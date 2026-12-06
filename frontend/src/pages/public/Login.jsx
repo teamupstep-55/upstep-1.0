@@ -9,7 +9,7 @@ export default function Login() {
   const nav = useNavigate()
   const loc = useLocation()
   usePageTitle('Sign in')
-  const home = (u) => (u.role === 'applicant' ? '/me' : u.role === 'student' ? '/app' : u.role === 'member' ? (loc.state?.from || '/classes') : '/admin')
+  const home = (u) => (u.role === 'applicant' ? '/me' : u.role === 'student' ? '/app' : u.role === 'member' ? (loc.state?.from || '/') : '/admin')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [error, setError] = useState('')
@@ -35,7 +35,7 @@ export default function Login() {
         <input id="l-pw" className="gz-input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" />
         <div className="ux-row"><button className="gz-btn blue" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></div>
       </form>
-      <p className="ux-lead" style={{ marginTop: 16, fontSize: 14 }}><Link to="/forgot-password">Forgot your password?</Link> New here? <Link to="/apply">Apply for the internship</Link> or <Link to="/register">create a free account</Link> to review classes.</p>
+      <p className="ux-lead" style={{ marginTop: 16, fontSize: 14 }}><Link to="/forgot-password">Forgot your password?</Link> New here? <Link to="/apply">Apply for the internship</Link>.</p>
     </UxPage>
   )
 }

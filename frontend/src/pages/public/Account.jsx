@@ -17,13 +17,13 @@ export function Register() {
   const submit = async (e) => {
     e.preventDefault()
     const r = await run(() => api('/auth/register', { method: 'POST', body: { ...f, accept_terms: ok } }))
-    if (r) { tokenStore.set(r.token); await refresh(); nav(loc.state?.from || '/classes', { replace: true }) }
+    if (r) { tokenStore.set(r.token); await refresh(); nav(loc.state?.from || '/', { replace: true }) }
   }
   return (
     <PublicShell>
       <form className="form-card narrow" onSubmit={submit}>
         <h1 style={{ fontSize: '1.9rem' }}>Create a free account</h1>
-        <p className="muted" style={{ margin: 0 }}>Save time and post honest reviews of classes you have attended.</p>
+        <p className="muted" style={{ margin: 0 }}>Create your UpStep account to apply and track your internship.</p>
         <Err>{error}</Err>
         <Field label="Your name"><input className="input" value={f.name} onChange={set('name')} required maxLength={80} autoComplete="name" /></Field>
         <Field label="Email"><input className="input" type="email" value={f.email} onChange={set('email')} required autoComplete="email" /></Field>
@@ -96,8 +96,8 @@ export function VerifyEmail() {
     <PublicShell>
       <div className="form-card narrow">
         <h1 style={{ fontSize: '1.9rem' }}>Confirm your email</h1>
-        {state.busy ? <p>Checking your link…</p> : state.error ? <Err>{state.error}</Err> : <div className="notice info">Your email is confirmed. You can now post reviews.</div>}
-        <Link className="btn" to="/classes">Browse classes</Link>
+        {state.busy ? <p>Checking your link…</p> : state.error ? <Err>{state.error}</Err> : <div className="notice info">Your email is confirmed.</div>}
+        <Link className="btn" to="/">Go to home</Link>
       </div>
     </PublicShell>
   )

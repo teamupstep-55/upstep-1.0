@@ -39,6 +39,7 @@ def ensure_schema(app):
         db.one("select track, requires_test from open_roles limit 1")
         db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at, project_repo_url from applications limit 1")
         db.one("select application_id from intern_daily_logs limit 1")
+        db.one("select application_id from intern_weekly_updates limit 1")
         if (db.one("select count(*) c from mcq_questions")["c"] == 0
                 or db.one("select count(*) c from mcq_questions where topic='python_basics'")["c"] < 60
                 or db.one("select count(*) c from mcq_questions where topic='fullstack'")["c"] < 40):
@@ -80,7 +81,7 @@ def create_app(test_config=None):
         EMAIL_WEBHOOK_SECRET=env("EMAIL_WEBHOOK_SECRET", ""),
         SMTP_HOST=env("SMTP_HOST", ""), SMTP_PORT=int(env("SMTP_PORT", "587")),
         SMTP_USER=env("SMTP_USER", ""), SMTP_PASSWORD=env("SMTP_PASSWORD", ""), SMTP_FROM=env("SMTP_FROM", ""),
-        SITE_URL=env("SITE_URL") or env("RENDER_EXTERNAL_URL") or ("https://upstep-1-0.onrender.com" if env("PRODUCTION") == "1" else "http://localhost:5173"),
+        SITE_URL=env("SITE_URL") or env("RENDER_EXTERNAL_URL") or "https://upstep-1-0.onrender.com",
         RENDER_EXTERNAL_URL=env("RENDER_EXTERNAL_URL", ""),
         TESTING_NO_LIMITS=env("DISABLE_RATE_LIMITS") == "1",   # for automated tests only
         PRODUCTION=env("PRODUCTION") == "1",

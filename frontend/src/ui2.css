@@ -109,6 +109,54 @@ html[data-theme="dark"] .ux-top .brand svg rect { fill: #eef1fa; } html[data-the
 @keyframes ux-pulse { 50% { box-shadow: 0 0 0 9px #4338ca10; } }
 @media (min-width: 760px) { .ux-flow.wide { grid-template-columns: 1fr 1fr; column-gap: 28px; } .ux-flow.wide li::before { display: none; } }
 
+/* Connected vertical serpentine step timeline (Home) */
+.ux-step-flow { list-style: none; margin: 26px auto 0; padding: 0; max-width: 820px; display: flex; flex-direction: column; }
+.ux-sf-item { display: grid; grid-template-columns: 1fr 136px; align-items: center; gap: 24px; position: relative; }
+.ux-sf-item.sf-1 { --sf-c: #f59e0b; }
+.ux-sf-item.sf-2 { --sf-c: #ec4899; }
+.ux-sf-item.sf-3 { --sf-c: #6366f1; }
+.ux-sf-item.sf-4 { --sf-c: #06b6d4; }
+.ux-sf-item.sf-5 { --sf-c: #10b981; }
+.ux-sf-item.sf-6 { --sf-c: #8b5cf6; }
+.ux-sf-item.sf-7 { --sf-c: #eab308; }
+.ux-sf-copy { padding: 18px 20px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 30px -20px #00000080; }
+.ux-sf-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ux-sf-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: color-mix(in srgb, var(--sf-c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--sf-c) 40%, transparent); flex-shrink: 0; }
+.ux-sf-head h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--sf-c); }
+.ux-sf-copy p { margin: 0; color: var(--mute); font-size: 14px; line-height: 1.5; }
+.ux-sf-rail { display: flex; justify-content: center; align-items: center; }
+.ux-sf-arc { width: 132px; height: 132px; padding: 14px; border-radius: 999px; border: 4px solid var(--sf-c); display: grid; place-items: center; position: relative; }
+.ux-sf-item:nth-child(odd) .ux-sf-arc { border-left-color: transparent; }
+.ux-sf-item:nth-child(even) .ux-sf-arc { border-right-color: transparent; }
+.ux-sf-item:not(:last-child) .ux-sf-arc { margin-bottom: -4px; }
+.ux-sf-circle { width: 92px; height: 92px; border-radius: 999px; background: var(--card); border: 6px solid var(--sf-c); box-shadow: 0 0 24px color-mix(in srgb, var(--sf-c) 35%, transparent), inset 0 0 12px color-mix(in srgb, var(--sf-c) 15%, transparent); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.ux-sf-circle small { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--mute); }
+.ux-sf-circle b { font: 800 24px "Bricolage Grotesque", system-ui, sans-serif; color: var(--ink); }
+@media (max-width: 640px) {
+  .ux-sf-item { grid-template-columns: 1fr 104px; gap: 14px; }
+  .ux-sf-arc { width: 100px; height: 100px; padding: 10px; border-width: 3px; }
+  .ux-sf-circle { width: 72px; height: 72px; border-width: 4px; }
+  .ux-sf-circle b { font-size: 19px; }
+  .ux-sf-copy { padding: 14px; }
+}
+
+/* Anonymous student reviews grid + pagination (Home & /reviews) */
+.ux-rev-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.ux-rev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 18px; }
+.ux-rev { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.ux-rev-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ux-rev-tag { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--sky); color: var(--acc); }
+.ux-rev-tag.mentorship { background: color-mix(in srgb, #10b981 16%, transparent); color: #10b981; }
+.ux-rev-tag.test { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #d97706; }
+html[data-theme="dark"] .ux-rev-tag.test { color: #fbbf24; }
+.ux-rev-stars { font-size: 12px; letter-spacing: 1px; color: #f59e0b; }
+.ux-rev-q { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); flex: 1; }
+.ux-rev-role { font-size: 12px; font-weight: 600; color: var(--mute); }
+.ux-pag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.ux-pag-pages { display: flex; align-items: center; gap: 6px; }
+.ux-pag-num { min-width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 700 13px inherit; cursor: pointer; }
+.ux-pag-num.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+
 /* ring + weeks (training) */
 .ux-ringw { position: relative; display: grid; place-items: center; margin: 14px 0; }
 .ux-ringw svg { transform: rotate(-90deg); } .ux-ringw .bg { stroke: var(--line); } .ux-ringw .fg { stroke: url(#uxg); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2, .8, .2, 1); }

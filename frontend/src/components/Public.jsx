@@ -21,9 +21,9 @@ export function PublicShell({ children }) {
         <div className="page-w in">
           <Brand />
           <nav aria-label="Main">
-            <NavLink className="pl" to="/classes">Find classes</NavLink>
-            <NavLink className="pl" to="/list-your-class">List your class</NavLink>
-            {site.payments_enabled && <NavLink className="pl" to="/advertise">Advertise</NavLink>}
+            <NavLink className="pl" to="/">Home</NavLink>
+            <NavLink className="pl" to="/path">Path</NavLink>
+            <NavLink className="pl" to="/reviews">Reviews</NavLink>
             <NavLink className="pl" to="/apply">Internship</NavLink>
             {user ? (
               <>
@@ -45,7 +45,7 @@ export function PublicShell({ children }) {
         <div className="page-w">
           <div className="links">
             <Link to="/terms">Terms of Use</Link><Link to="/privacy">Privacy Policy</Link><Link to="/refund">Refund Policy</Link>
-            <Link to="/internship-terms">Internship Terms</Link><Link to="/list-your-class">List your class</Link>{site.payments_enabled && <Link to="/advertise">Advertise</Link>}
+            <Link to="/internship-terms">Internship Terms</Link>
           </div>
           <div>© {new Date().getFullYear()} {site.company_name}. {site.contact_email && <>Contact: <a href={`mailto:${site.contact_email}`}>{site.contact_email}</a></>}</div>
         </div>

@@ -47,9 +47,27 @@ def dashboard():
     groups = db.q("""select g.id, g.name, g.kind from student_groups g join group_members m on m.group_id=g.id
                      where m.student_id=%s order by g.id""", (u["id"],))
     done_today = bool(db.one("select 1 from standups where student_id=%s and day=%s", (u["id"], today())))
+    app_row = db.one(
+        """select a.*, r.track from applications a left join open_roles r on r.title=a.role_applied
+           where a.user_id=%s or a.applicant_user_id=%s order by a.id desc limit 1""",
+        (u["id"], u["id"]),
+    )
+    prog = None
+    app_info = None
+    if app_row:
+        from routes import mcq as mcq_routes
+        app_info = {
+            "id": app_row["id"],
+            "role": app_row["role_applied"],
+            "timeline_months": app_row["timeline_months"],
+            "track": app_row.get("track") or "cs",
+            "stage": app_row.get("mcq_stage"),
+        }
+        prog = mcq_routes.internship_dashboard_data(app_row, db_mod=db)
     return jsonify(me=me, mentor=mentor, stats=stats, due_tasks=rows, upcoming=upcoming,
                    announcements=ann, groups=groups, standup_done=done_today,
-                   next_unlock=nxt["d"] if nxt else None, certificate=_cert_summary(u))
+                   next_unlock=nxt["d"] if nxt else None, certificate=_cert_summary(u),
+                   application=app_info, program=prog)
 
 
 @bp.get("/tasks")

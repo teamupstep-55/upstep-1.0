@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth'
 import { Brand } from '../../components/Brand'
+import { ThemeToggle } from '../../components/Theme'
 import { Loading, useFetch } from '../../components/ui'
 import { usePageTitle } from '../../components/Public'
 import { UxPage } from '../../components/UxShell'
@@ -9,8 +10,9 @@ import InstallApp from '../../components/InstallApp'
 import Program, { InternWorkspace } from './Program'
 
 const INTERN_TABS = [
-  ['overview', 'Overview & Calendar'],
+  ['overview', 'Overview'],
   ['day1', 'Day 1 · GitHub Setup'],
+  ['weekly', 'Weekly Tasks & GitHub'],
   ['mentor', 'Message Mentor'],
   ['submit', 'Final Submission'],
   ['help', 'Help & Support'],
@@ -19,12 +21,24 @@ const INTERN_TABS = [
 // The applicant's / intern's own dashboard (after signing in): pre-accept uses the focused flow; post-accept opens a full-page sidebar workspace.
 export default function Me() {
   usePageTitle('My dashboard')
-  const { user, logout } = useAuth()
+  const { user, logout, refresh } = useAuth()
+  const nav = useNavigate()
   const st = useFetch('/applicant/me/program')
   const [tab, setTab] = useState('overview')
+  const [promotedTried, setPromotedTried] = useState(false)
   const d = st.data
+  const inProgram = !!(d?.enabled && ['training', 'working', 'submitted', 'completed'].includes(d.stage))
 
-  if (d?.enabled && ['training', 'working', 'submitted', 'completed'].includes(d.stage)) {
+  useEffect(() => {
+    if (inProgram && user?.role === 'applicant' && !promotedTried) {
+      setPromotedTried(true)
+      refresh().catch(() => {})
+    }
+  }, [inProgram, user?.role, promotedTried, refresh])
+
+  if (user?.role === 'student') return <Navigate to="/app" replace />
+
+  if (inProgram) {
     return (
       <div className="app">
         <aside className="side">
@@ -47,10 +61,22 @@ export default function Me() {
         <header className="m-top">
           <Brand />
           <div className="row" style={{ gap: 6 }}>
+            <ThemeToggle />
             <button className="btn ghost sm" onClick={logout}>Sign out</button>
           </div>
         </header>
         <main className="main">
+          <div className="ux-back-row">
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={() => (tab !== 'overview' ? setTab('overview') : (window.history.length > 1 ? nav(-1) : nav('/')))}
+              aria-label="Go back"
+            >
+              ← Back
+            </button>
+            <ThemeToggle showLabel />
+          </div>
           <div className="tabs ux-mob-tabs" role="tablist" aria-label="Workspace sections">
             {INTERN_TABS.map(([k, label]) => (
               <button key={k} type="button" className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{label}</button>

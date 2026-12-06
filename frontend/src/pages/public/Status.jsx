@@ -84,8 +84,13 @@ export default function Status() {
   const st = useFetch(`/applicant/${token}`)
   const pg = useFetch(`/applicant/${token}/program`)
   const program = pg.data && pg.data.enabled ? pg.data : null
+  const directTest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('start') === '1'
   const [taking, setTaking] = useState(false)
   const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    if (directTest && st.data?.test?.available) setTaking(true)
+  }, [directTest, st.data?.test?.available])
   const finish = useCallback((r) => { setResult(r); setTaking(false); st.reload() }, [st])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <PublicShell>

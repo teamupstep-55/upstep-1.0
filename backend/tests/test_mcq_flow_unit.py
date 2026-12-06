@@ -364,7 +364,11 @@ def test_site_url_avoids_localhost_in_production_and_uses_request_host():
     import services
 
     app = Flask(__name__)
-    app.config.update(SITE_URL="http://localhost:5173", RENDER_EXTERNAL_URL="", PRODUCTION=False)
+    app.config.update(SITE_URL="http://localhost:5173", RENDER_EXTERNAL_URL="", PRODUCTION=False, TESTING=False)
+    with app.app_context():
+        assert services.site_url() == "https://upstep-1-0.onrender.com"
+
+    app.config.update(TESTING=True)
     with app.app_context():
         assert services.site_url() == "http://localhost:5173"
 
@@ -488,3 +492,101 @@ def test_intern_dashboard_repo_daily_checkbox_mentor_note_and_final_submit(monke
     assert r_sub.status_code == 200
     assert app_state["mcq_stage"] == "submitted"
     assert app_state["readme_confirmed"] is True
+
+
+def test_student_dashboard_includes_program_calendar_and_application_info(monkeypatch):
+    from routes import student
+    from datetime import date
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, SITE_URL="https://upstep.test", TZ=timezone.utc)
+    app.register_blueprint(student.bp)
+
+    def _one(sql, params=()):
+        if "from users where id=%s and is_active" in sql:
+            return {"id": 32, "name": "Akanksha", "role": "student", "is_active": True, "phase": "training",
+                    "start_date": date.today(), "training_days": 30, "outcome": "in_progress", "mentor_id": 5}
+        if "select name from users where id=%s" in sql:
+            return {"name": "Prajakta"}
+        if "from applications a left join open_roles" in sql:
+            return {"id": 22, "name": "Akanksha", "role_applied": "Full Stack Developer", "timeline_months": 1,
+                    "track": "cs", "mcq_stage": "training", "internship_started_at": datetime.now(timezone.utc),
+                    "project_repo_url": "https://github.com/akanksha/app", "user_id": 32}
+        if "from intern_daily_logs" in sql:
+            return []
+        return None
+
+    def _q(sql, params=()):
+        if "from intern_daily_logs" in sql:
+            return [{"day_no": 1, "completed": True, "mentor_note": None}]
+        if "from intern_weekly_updates" in sql:
+            return [{"week_no": 1, "github_url": "https://github.com/akanksha/app", "note": "Setup done", "updated_at": None}]
+        if "from task_assignments" in sql:
+            return [{"id": 9, "status": "assigned", "title": "Week 1: Build API", "description": "Create endpoints", "due_date": date.today(), "max_points": 100}]
+        return []
+
+    monkeypatch.setattr(student.db, "one", _one)
+    monkeypatch.setattr(student.db, "q", _q)
+    monkeypatch.setattr(student, "performance_map", lambda ids: {32: {"total": 0, "approved": 0, "submitted": 0, "overdue": 0, "performance": None}})
+    monkeypatch.setattr(student, "events_between", lambda *a, **kw: [])
+
+    from security import make_token
+    with app.app_context():
+        tok = make_token({"id": 32, "role": "student"})
+    r = app.test_client().get("/api/student/dashboard", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200
+    assert r.json["application"]["role"] == "Full Stack Developer"
+    assert r.json["program"]["total_days"] >= 28
+    assert r.json["program"]["completed_days"] == [1]
+    assert r.json["program"]["project_repo_url"] == "https://github.com/akanksha/app"
+    assert r.json["program"]["total_weeks"] == 4
+    assert r.json["program"]["current_week"] == 1
+    assert len(r.json["program"]["weekly_tasks"]) == 1
+    assert r.json["program"]["weekly_updates"][0]["week_no"] == 1
+
+
+def test_weekly_github_update_endpoint_saves_and_guards_future_week(monkeypatch):
+    from routes import mcq
+    from security import ApiError
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, SITE_URL="https://upstep-1-0.onrender.com", TZ=timezone.utc)
+    app.register_blueprint(mcq.bp)
+
+    @app.errorhandler(ApiError)
+    def _api_err(e):
+        return {"error": e.message}, e.status
+
+    app_row = {
+        "id": 22, "name": "Akanksha", "email": "ak@example.com", "role_applied": "Full Stack Developer",
+        "timeline_months": 1, "track": "cs", "mcq_stage": "training",
+        "internship_started_at": datetime.now(timezone.utc),
+        "project_repo_url": "https://github.com/akanksha/app", "user_id": 32,
+    }
+    monkeypatch.setattr(mcq, "_load", lambda token: dict(app_row))
+    monkeypatch.setattr(mcq.services, "log_auto", lambda *a, **kw: None)
+    monkeypatch.setattr(mcq.services, "admin_notification_emails", lambda: [])
+    monkeypatch.setattr(mcq.mailer, "send_mail", lambda *a, **kw: None)
+
+    saved = []
+    monkeypatch.setattr(mcq.db, "one", lambda sql, params=(): None)
+    monkeypatch.setattr(mcq.db, "run", lambda sql, params=(): saved.append((sql, params)))
+
+    client = app.test_client()
+    r1 = client.post("/api/applicant/me/internship/weekly", json={
+        "week_no": 1,
+        "github_url": "https://github.com/akanksha/app",
+        "note": "Completed auth and API routes",
+    })
+    assert r1.status_code == 200
+    assert r1.json["ok"] is True
+    assert r1.json["week_no"] == 1
+    assert any("insert into intern_weekly_updates" in sql for sql, _ in saved)
+
+    r2 = client.post("/api/applicant/me/internship/weekly", json={
+        "week_no": 2,
+        "github_url": "https://github.com/akanksha/app",
+        "note": "Too early",
+    })
+    assert r2.status_code == 409
+    assert "opens later" in r2.json["error"].lower()
