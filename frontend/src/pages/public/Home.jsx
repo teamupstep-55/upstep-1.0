@@ -35,7 +35,7 @@ export default function Home() {
         <span className="pill"><i />Applications open</span>
         <h1 className="ux-h1">Take the test. Train. Ship a <span>real project.</span></h1>
         <p className="ux-lead">{site.company_name} takes you from application to a completion certificate: an online assessment, an offer letter, optional mentorship and a real-world project.</p>
-        <div className="ux-row" style={{ maxWidth: 420 }}><Link className="gz-btn blue" to="/apply">Apply now</Link><Link className="gz-btn ghost" to="/path">See the path</Link></div>
+        <div className="ux-row" style={{ maxWidth: 420 }}><Link className="gz-btn blue" to="/apply">Apply now</Link></div>
         <div className="ux-stats" style={{ maxWidth: 520 }}><Stat n={30} label="questions, 30 s each" /><Stat n={1} label="day to your offer" /><Stat n={1} label="real project" /></div>
         <div className="ux-sw">
           <div className="ux-wc"><small>Online</small><h3>Assessment</h3><p>Take the test from your dashboard. 21 out of 30 qualifies you.</p></div>

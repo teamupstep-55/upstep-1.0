@@ -47,14 +47,14 @@ export function PublicDock() {
   const { pathname } = useLocation()
   const items = [
     { to: '/', label: 'Home', icon: 'home', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
-    { to: '/path', label: 'Path', icon: 'path' },
+    { to: '/reviews', label: 'Reviews', icon: 'check' },
     { to: '/apply', label: 'Apply', icon: 'plus' },
     { to: '/login', label: 'Sign in', icon: 'user' },
     { to: '/help', label: 'Help', icon: 'info' },
   ]
   let active = -1
   if (pathname === '/') active = 0
-  else if (pathname.startsWith('/path')) active = 1
+  else if (pathname.startsWith('/reviews')) active = 1
   else if (pathname.startsWith('/apply')) active = 2
   else if (pathname.startsWith('/login') || pathname.startsWith('/me')) active = 3
   else if (pathname.startsWith('/help')) active = 4
