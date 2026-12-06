@@ -18,8 +18,8 @@ def overview():
     submissions = db.q("""select s.id, s.github_url, s.submitted_at, s.review_status, s.review_note, s.readme_confirmed, a.name, a.email, a.role_applied, a.timeline_months, a.mcq_stage,
                                  a.user_id,
                                  (select cert_no from intern_certificates c where c.application_id=a.id) as cert_no,
-                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id) as tasks_total,
-                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id and ta.status='approved') as tasks_approved
+                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id and (ta.unlock_date is null or ta.unlock_date <= current_date)) as tasks_total,
+                                 (select count(*) from task_assignments ta where ta.student_id=a.user_id and ta.status='approved' and (ta.unlock_date is null or ta.unlock_date <= current_date)) as tasks_approved
                           from repo_submissions s join applications a on a.id=s.application_id order by s.submitted_at desc limit 200""")
     for sub in submissions:
         sub["ready_for_admin_approval"] = (sub.get("tasks_total") or 0) == 0 or (sub.get("tasks_approved") or 0) >= (sub.get("tasks_total") or 0)
@@ -87,7 +87,8 @@ def review(sid):
         uid = a.get("user_id") or a.get("applicant_user_id")
         if uid:
             counts = db.one(
-                "select count(*) as total, count(*) filter (where status='approved') as approved from task_assignments where student_id=%s",
+                """select count(*) as total, count(*) filter (where status='approved') as approved
+                   from task_assignments where student_id=%s and (unlock_date is null or unlock_date <= current_date)""",
                 (uid,),
             )
             if counts and (counts["total"] or 0) > (counts["approved"] or 0):

@@ -600,8 +600,9 @@ def send_completion_form(sid):
     if not u:
         bad("Student not found.", 404)
     counts = db.one(
-        "select count(*) as total, count(*) filter (where status='approved') as approved from task_assignments where student_id=%s",
-        (sid,),
+        """select count(*) as total, count(*) filter (where status='approved') as approved
+           from task_assignments where student_id=%s and (unlock_date is null or unlock_date <= %s)""",
+        (sid, today()),
     )
     if not counts or (counts["total"] or 0) == 0 or (counts["approved"] or 0) < (counts["total"] or 0):
         bad("All assigned tasks must be completed by the student and approved by their mentor first.", 409)
