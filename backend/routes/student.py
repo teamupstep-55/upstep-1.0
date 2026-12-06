@@ -78,8 +78,13 @@ def tasks():
                           c.name as assigned_by
                    from task_assignments ta join tasks t on t.id=ta.task_id left join users c on c.id=t.created_by
                    where ta.student_id=%s and """ + UNLOCKED + """ order by t.due_date, ta.id""", (g.user["id"], today()))
+    blocked_by = None
     for r in rows:
         r["display_status"] = _status(r)
+        r["locked"] = bool(blocked_by)
+        r["locked_by"] = blocked_by
+        if r["status"] in ("pending", "rework", "incomplete") and blocked_by is None:
+            blocked_by = r["title"]
     return jsonify(tasks=rows)
 
 
@@ -96,6 +101,13 @@ def submit(aid):
         bad("The deadline for this task has passed. Ask your mentor to reopen it.")
     if row["status"] not in ("pending", "rework"):
         bad("This task has already been submitted.")
+    ordered = db.q("""select ta.id, ta.status, t.title from task_assignments ta join tasks t on t.id=ta.task_id
+                      where ta.student_id=%s and """ + UNLOCKED + """ order by t.due_date, ta.id""", (g.user["id"], today())) or []
+    for prev in ordered:
+        if prev["id"] == aid:
+            break
+        if prev["status"] in ("pending", "rework", "incomplete"):
+            bad(f'Complete and submit "{prev["title"]}" first. Tasks must be submitted in sequence.', 409)
     body = request.get_json(silent=True) or {}
     note = text(body, "text", 4000)
     link = text(body, "link", 500)

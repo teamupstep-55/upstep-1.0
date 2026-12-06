@@ -488,9 +488,19 @@ def _student_rows(extra_sql="", extra_args=()):
             })
     for r in rows:
         p = perf.get(r["id"], {})
+        app_info = db.one(
+            """select a.mcq_stage,
+                      (select cert_no from intern_certificates c where c.application_id=a.id limit 1) as cert_no
+               from applications a
+               where a.user_id=%s or a.applicant_user_id=%s or lower(a.email)=lower(%s)
+               order by a.id desc limit 1""",
+            (r["id"], r["id"], r.get("email") or ""),
+        ) if is_admin() else None
         r.update(day=day_number(r), performance=p.get("performance"), tasks_total=p.get("total", 0),
                  tasks_done=p.get("approved", 0), tasks_overdue=p.get("overdue", 0),
-                 approved_tasks=approved_map.get(r["id"], []))
+                 approved_tasks=approved_map.get(r["id"], []),
+                 completion_stage=(app_info or {}).get("mcq_stage"),
+                 cert_no=(app_info or {}).get("cert_no"))
     return rows
 
 
@@ -580,6 +590,49 @@ def student_detail(sid):
     stands = db.q("select day, yesterday, today, blockers from standups where student_id=%s order by day desc limit 7", (sid,))
     groups = db.q("select g.id, g.name from student_groups g join group_members m on m.group_id=g.id where m.student_id=%s", (sid,))
     return jsonify(student=rows[0], tasks=tasks, standups=stands, groups=groups)
+
+
+@bp.post("/students/<int:sid>/send-completion-form")
+@auth("admin")
+def send_completion_form(sid):
+    """After a student completes all tasks and the mentor approves all, admin sends the completion form email."""
+    u = db.one("select id, name, email, role from users where id=%s and role='student'", (sid,))
+    if not u:
+        bad("Student not found.", 404)
+    counts = db.one(
+        "select count(*) as total, count(*) filter (where status='approved') as approved from task_assignments where student_id=%s",
+        (sid,),
+    )
+    if not counts or (counts["total"] or 0) == 0 or (counts["approved"] or 0) < (counts["total"] or 0):
+        bad("All assigned tasks must be completed by the student and approved by their mentor first.", 409)
+    app_row = db.one(
+        "select * from applications where user_id=%s or applicant_user_id=%s or lower(email)=lower(%s) order by id desc limit 1",
+        (sid, sid, u["email"]),
+    )
+    if not app_row:
+        tok = new_token()
+        app_row = db.one(
+            """insert into applications (name, email, role_applied, timeline_months, user_id, status, pipeline, mcq_stage, access_token)
+               values (%s,%s,'Internship',1,%s,'selected','onboarded','completion_form',%s) returning *""",
+            (u["name"], u["email"], sid, tok),
+        )
+    else:
+        import automation
+        tok = automation.ensure_token(app_row["id"])
+        db.run("update applications set mcq_stage='completion_form', completed_at=coalesce(completed_at, now()) where id=%s", (app_row["id"],))
+    co = services.company()
+    form_url = f"{services.site_url()}/completion-form/{tok}"
+    email_status = mailer.send_mail(
+        u["email"],
+        f"Congratulations on completing your internship – Final Form ({co})",
+        f"Hi {u['name']},\n\n"
+        f"Congratulations on completing all your tasks and finishing your {app_row.get('timeline_months') or 1}-month {app_row.get('role_applied') or 'Internship'} at {co}!\n\n"
+        f"Please complete the final completion form (Name, Email ID, Role, Duration, Scan & Pay, and Submit) here:\n"
+        f"{form_url}\n\n"
+        f"Once you submit the form, your Completion Letter will be generated and emailed to you.\n\n– {co}",
+    )
+    services.log_auto("final_approved_form_sent", f"{u['name']} completion form emailed by admin", "user", sid)
+    return jsonify(ok=True, email_status=email_status, form_url=form_url)
 
 
 # ======================================================================= mentors (admin)

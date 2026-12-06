@@ -8,7 +8,7 @@ function Task({ t, onDone }) {
   const [text, setText] = useState('')
   const [link, setLink] = useState('')
   const { busy, error, run } = useAction()
-  const canSubmit = t.status === 'pending' || t.status === 'rework'
+  const canSubmit = !t.locked && (t.status === 'pending' || t.status === 'rework')
   const submit = async (e) => {
     e.preventDefault()
     const r = await run(() => api(`/student/tasks/${t.id}/submit`, { method: 'POST', body: { text, link } }), 'Task submitted for review')
@@ -24,13 +24,18 @@ function Task({ t, onDone }) {
         </span>
         <span className="row" style={{ flexWrap: 'nowrap' }}>
           {t.status === 'approved' && <b>{t.points}/{t.max_points}</b>}
-          <Badge tone={tone}>{label}</Badge>
+          {t.locked ? <Badge tone="gold">Locked</Badge> : <Badge tone={tone}>{label}</Badge>}
         </span>
       </button>
       {open && (
         <div className="body">
           {t.description && <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>}
           {t.feedback && <div className="fb"><b>Mentor feedback:</b> {t.feedback}</div>}
+          {t.locked && (
+            <div className="notice" style={{ marginTop: 8 }}>
+              🔒 Complete and submit <b>{t.locked_by}</b> first. Tasks unlock for submission one by one in sequence.
+            </div>
+          )}
           {t.submitted_at && !canSubmit && (
             <div className="small"><b>You submitted</b> on {fmtDateTime(t.submitted_at)}{t.is_late ? ' (late)' : ''}.
               {t.submission_text && <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{t.submission_text}</p>}

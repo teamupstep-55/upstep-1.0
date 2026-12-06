@@ -118,4 +118,5 @@ def unread():
     max_id = rows[0]["id"] if rows else after
     newer = [r for r in rows if r["id"] > after] if after > 0 else []
     latest = newer[0] if newer else (rows[0] if rows else None)
-    return jsonify(unread=len(newer), max_id=max_id, latest=latest)
+    recent_incoming = [{"id": r["id"], "channel_id": r["channel_id"]} for r in rows]
+    return jsonify(unread=len(newer), max_id=max_id, latest=latest, recent_incoming=recent_incoming)

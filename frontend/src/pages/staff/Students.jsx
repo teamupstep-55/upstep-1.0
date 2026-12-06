@@ -43,6 +43,10 @@ export default function Students() {
   const [approvedModal, setApprovedModal] = useState(null)
   const { error, run } = useAction()
   const patch = async (id, body) => { await run(() => api(`/staff/students/${id}`, { method: 'PATCH', body }), 'Saved'); st.reload() }
+  const sendCompletionForm = async (s) => {
+    const r = await run(() => api(`/staff/students/${s.id}/send-completion-form`, { method: 'POST' }), `Completion form emailed to ${s.name}`)
+    if (r) st.reload()
+  }
   return (
     <>
       <PageHead title="Students" sub={admin ? 'All students. Only admins can see email and phone numbers.' : 'Your mentees.'}>
@@ -76,6 +80,17 @@ export default function Students() {
                       <button type="button" className="btn ghost sm" onClick={() => setApprovedModal(s)}>
                         {s.approved_tasks?.length || 0} approved
                       </button>
+                      {admin && s.tasks_total > 0 && s.tasks_done >= s.tasks_total && (
+                        <div style={{ marginTop: 6 }}>
+                          {s.cert_no ? (
+                            <a className="small" href={`/certificate/${s.cert_no}`} target="_blank" rel="noreferrer">🎓 {s.cert_no}</a>
+                          ) : s.completion_stage === 'completion_form' ? (
+                            <button type="button" className="btn ghost sm" onClick={() => sendCompletionForm(s)}>Resend form</button>
+                          ) : (
+                            <button type="button" className="btn gold sm" onClick={() => sendCompletionForm(s)}>Approve &amp; send form</button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td>{admin ? (
                       <select className="input" value={s.outcome} onChange={(e) => patch(s.id, { outcome: e.target.value })} aria-label={`Decision for ${s.name}`}>
