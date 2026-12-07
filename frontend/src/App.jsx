@@ -38,6 +38,7 @@ import { ForgotPassword, Register, ResetPassword, VerifyEmail } from './pages/pu
 import Status from './pages/public/Status'
 import Me from './pages/public/Me'
 import Reviews from './pages/public/Reviews'
+import Resume from './pages/public/Resume'
 import Jobs from './pages/public/Jobs'
 import JobsAdmin from './pages/staff/JobsAdmin'
 import CompletionForm from './pages/public/CompletionForm'
@@ -202,6 +203,7 @@ export default function App() {
       <Route path="/path" element={<PathPage />} />
       <Route path="/reviews" element={<Reviews />} />
       <Route path="/jobs" element={<Jobs />} />
+      <Route path="/resume" element={<Resume />} />
       <Route path="/help" element={<Help />} />
       <Route path="/apply" element={<Apply />} />
       <Route path="/login" element={<Login />} />

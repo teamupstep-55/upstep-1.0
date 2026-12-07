@@ -691,3 +691,50 @@ def test_remote_jobs_public_filters_and_admin_add(monkeypatch):
     )
     assert r_add.status_code == 201
     assert r_add.json["job"]["source"] == "linkedin"
+
+
+def test_resume_roles_keyword_check_and_pdf_generation(monkeypatch):
+    from routes import resume
+    from security import ApiError
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret")
+    app.register_blueprint(resume.bp)
+
+    @app.errorhandler(ApiError)
+    def _api_err(e):
+        return {"error": e.message}, e.status
+
+    monkeypatch.setattr(resume.db, "q", lambda sql, params=(): [{"title": "Backend Developer (Python)", "track": "cs"}])
+    c = app.test_client()
+
+    r_roles = c.get("/api/resume/roles")
+    assert r_roles.status_code == 200
+    assert r_roles.json["roles"][0]["title"] == "Backend Developer (Python)"
+    assert "python" in r_roles.json["roles"][0]["keywords"]
+
+    r_chk = c.post("/api/resume/check", json={
+        "role": "Backend Developer (Python)",
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com",
+        "phone": "9876543210",
+        "github": "https://github.com/aarav",
+        "skills": "Python, Flask, PostgreSQL, REST API, Git, GitHub",
+        "projects": "- Built an API service with pytest tests and JWT authentication",
+        "education": "B.Tech Computer Science, COEP",
+    })
+    assert r_chk.status_code == 200
+    assert r_chk.json["score"] >= 60
+    assert "python" in r_chk.json["matched_keywords"]
+    assert "django" in r_chk.json["missing_keywords"]
+
+    r_pdf = c.post("/api/resume/generate", json={
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com",
+        "role": "Backend Developer (Python)",
+        "skills": "Python, Flask, SQL",
+        "projects": "- Built REST APIs",
+    })
+    assert r_pdf.status_code == 200
+    assert r_pdf.mimetype == "application/pdf"
+    assert r_pdf.data.startswith(b"%PDF-")

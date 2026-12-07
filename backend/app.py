@@ -127,8 +127,8 @@ def create_app(test_config=None):
     CORS(app, resources={r"/api/*": {"origins": origins}}, allow_headers=["Authorization", "Content-Type"])
 
     from routes import (ads, applicant, auth_routes, automation_routes, certs, chat, classes, classes_admin, common, cron, intern_admin, jobs, legal, mcq,
-                        payments, public, staff, student)
-    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, applicant, mcq, intern_admin, jobs, payments, certs, ads, automation_routes, cron):
+                        payments, public, resume, staff, student)
+    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, applicant, mcq, intern_admin, jobs, resume, payments, certs, ads, automation_routes, cron):
         app.register_blueprint(mod.bp)
     import seo
     app.register_blueprint(seo.bp)                              # last: its catch-all serves the React app
