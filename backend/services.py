@@ -91,29 +91,14 @@ def admin_notification_emails(db_mod=db):
     return out
 
 
-def notify_admins_application(app_row, test_status, db_mod=db):
-    """Send a concise email to active admins whenever a student applies or finishes the assessment."""
+def _send_admin_notice(subj, body, db_mod=db):
+    """Deliver a concise alert email to every active non-demo admin address."""
     try:
         admins = admin_notification_emails(db_mod=db_mod)
     except Exception:
         return 0
     if not admins:
         return 0
-    co = company()
-    dash = f"{site_url()}/admin/applications"
-    is_result = str(test_status or "").startswith("Given")
-    subj = (
-        f"Test update: {app_row['name']} - {app_row['role_applied']}"
-        if is_result
-        else f"New application: {app_row['name']} - {app_row['role_applied']}"
-    )
-    body = (
-        f"Applicant: {app_row['name']} ({app_row['email']})\n"
-        f"Role Applied: {app_row['role_applied']}\n"
-        f"Test Status: {test_status}\n"
-        f"Review: {dash}\n\n"
-        f"- {co}"
-    )
     sent = 0
     for to in admins:
         try:
@@ -122,6 +107,43 @@ def notify_admins_application(app_row, test_status, db_mod=db):
         except Exception:
             pass
     return sent
+
+
+def notify_admins_registration(user_row, db_mod=db):
+    """Email active admins when a new student completes OTP registration."""
+    co = company()
+    cat_label = "Commerce" if (user_row.get("track") or "").lower() == "commerce" else "Science / CS"
+    subj = f"New student registered: {user_row['name']}"
+    body = (
+        f"Student: {user_row['name']} ({user_row['email']})\n"
+        f"Contact: {user_row.get('phone') or '-'}\n"
+        f"Category: {cat_label}\n"
+        f"Resume: {user_row.get('resume_name') or 'Uploaded'}\n"
+        f"Admin Panel: {site_url()}/admin/applications\n\n"
+        f"- {co}"
+    )
+    return _send_admin_notice(subj, body, db_mod=db_mod)
+
+
+def notify_admins_application(app_row, test_status, db_mod=db):
+    """Send a concise email to active admins whenever a student applies or finishes the assessment."""
+    co = company()
+    dash = f"{site_url()}/admin/applications"
+    is_result = str(test_status or "").startswith("Given")
+    subj = (
+        f"Test update: {app_row['name']} - {app_row['role_applied']}"
+        if is_result
+        else f"New application: {app_row['name']} - {app_row['role_applied']}"
+    )
+    dur = f" ({app_row['timeline_months']} mo)" if app_row.get("timeline_months") else ""
+    body = (
+        f"Applicant: {app_row['name']} ({app_row['email']})\n"
+        f"Role Applied: {app_row['role_applied']}{dur}\n"
+        f"Test Status: {test_status}\n"
+        f"Review: {dash}\n\n"
+        f"- {co}"
+    )
+    return _send_admin_notice(subj, body, db_mod=db_mod)
 
 
 def notify_mentor_assigned(mentor_id, student_name, role_applied="Internship", timeline_months=1, db_mod=db):

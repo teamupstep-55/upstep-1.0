@@ -187,6 +187,10 @@ def register_student():
     )
     db.run("delete from email_otps where email=%s", (email,))
     services.record_consent(("terms", "privacy", "internship-terms"), "register", u["id"], email, client_ip())
+    try:
+        services.notify_admins_registration(u)
+    except Exception:
+        current_app.logger.exception("admin registration notification failed")
     return jsonify(token=make_token(u), user=me_payload(u), message="Registration complete!"), 201
 
 

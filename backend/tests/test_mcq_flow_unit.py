@@ -809,6 +809,8 @@ def test_student_otp_register_and_direct_apply(monkeypatch):
     users = {}
     apps_saved = []
     mails = []
+    admin_reg = []
+    admin_app = []
 
     def _run(sql, params=()):
         if "insert into email_otps" in sql:
@@ -852,8 +854,9 @@ def test_student_otp_register_and_direct_apply(monkeypatch):
     monkeypatch.setattr(public.mailer, "send_mail", lambda *a, **kw: mails.append(a) or "sent")
     monkeypatch.setattr(auth_routes.services, "company", lambda: "UpStep")
     monkeypatch.setattr(auth_routes.services, "record_consent", lambda *a, **kw: None)
+    monkeypatch.setattr(auth_routes.services, "notify_admins_registration", lambda u, **kw: admin_reg.append(u["email"]) or 1)
     monkeypatch.setattr(public.services, "record_consent", lambda *a, **kw: None)
-    monkeypatch.setattr(public.services, "notify_admins_application", lambda *a, **kw: 0)
+    monkeypatch.setattr(public.services, "notify_admins_application", lambda r, st, **kw: admin_app.append(r["email"]) or 1)
     monkeypatch.setattr(public.ai, "screen_application", lambda *a, **kw: None)
     monkeypatch.setattr(public.automation, "status_link", lambda *a, **kw: "https://upstep.test/me")
     monkeypatch.setattr(public, "site_settings", lambda: {"company_name": "UpStep"})
@@ -874,11 +877,37 @@ def test_student_otp_register_and_direct_apply(monkeypatch):
     assert r2.status_code == 201
     assert r2.json["user"]["track"] == "commerce"
     assert r2.json["user"]["has_resume"] is True
+    assert admin_reg == ["riya@example.com"]
     tok = r2.json["token"]
 
     # Registered student applies directly with only role + duration (no password or re-uploaded resume needed)
     r3 = c.post("/api/applications", data={"role": "Data Analyst", "timeline_months": "3", "accept_terms": "1"},
                 headers={"Authorization": f"Bearer {tok}"}, content_type="multipart/form-data")
     assert r3.status_code == 201
+    assert admin_app == ["riya@example.com"]
     assert apps_saved[0][1] == "stored/resume-77.pdf"
     assert apps_saved[0][2] == "riya.pdf"
+
+
+def test_notify_admins_registration_sends_details(monkeypatch):
+    import services
+    app = Flask(__name__)
+    app.config.update(SITE_URL="https://upstep.test", TZ=timezone.utc)
+    monkeypatch.setattr(services, "company", lambda: "UpStep")
+    reg_sent = []
+    monkeypatch.setattr(services.mailer, "send_mail", lambda to, subj, body, **kw: reg_sent.append((to, subj, body)) or "sent")
+
+    class _AdmDb:
+        def q(self, sql, params=()):
+            return [{"email": "realadmin@gmail.com"}]
+
+    with app.app_context():
+        cnt = services.notify_admins_registration(
+            {"name": "Riya", "email": "riya@example.com", "phone": "9876543210", "track": "commerce", "resume_name": "riya.pdf"},
+            db_mod=_AdmDb(),
+        )
+    assert cnt == 1
+    assert reg_sent[0][0] == "realadmin@gmail.com"
+    assert reg_sent[0][1] == "New student registered: Riya"
+    assert "Category: Commerce" in reg_sent[0][2]
+    assert "Resume: riya.pdf" in reg_sent[0][2]
