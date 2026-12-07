@@ -738,3 +738,147 @@ def test_resume_roles_keyword_check_and_pdf_generation(monkeypatch):
     assert r_pdf.status_code == 200
     assert r_pdf.mimetype == "application/pdf"
     assert r_pdf.data.startswith(b"%PDF-")
+
+
+def test_cron_jobs_only_syncs_and_removes_expired_jobs(monkeypatch):
+    from routes import cron, jobs
+    from security import ApiError
+
+    app = Flask(__name__)
+    app.config.update(CRON_SECRET="job-secret-123", TESTING=True)
+    app.register_blueprint(cron.bp)
+
+    @app.errorhandler(ApiError)
+    def _api_err(e):
+        return {"error": e.message}, e.status
+
+    def _fake_fetch(url, timeout=8):
+        if "greenhouse" in url:
+            if "pubmatic" in url:
+                return {"jobs": [{"id": 11, "title": "Software Engineer", "location": {"name": "Pune, India"}, "absolute_url": "https://boards.greenhouse.io/pubmatic/jobs/11"}]}
+            return {"jobs": []}
+        if "jobicy" in url:
+            return {"jobs": [{"id": 21, "jobTitle": "Remote Python Dev", "companyName": "Acme", "url": "https://jobicy.com/21"}]}
+        if "himalayas" in url:
+            return {"jobs": []}
+        if "remotive" in url:
+            return {"jobs": [{"id": 101, "title": "Remote Python Dev", "company_name": "Acme", "url": "https://remotive.com/101"}]}
+        return {"data": [{"slug": "arb-1", "remote": True, "title": "Remote React Dev", "company_name": "Beta", "url": "https://arbeitnow.com/1"}]}
+
+    deleted = []
+    monkeypatch.setattr(jobs, "_fetch_json", _fake_fetch)
+    monkeypatch.setattr(jobs, "_is_url_gone", lambda url, timeout=5: "404" in url)
+    monkeypatch.setattr(jobs.db, "one", lambda sql, params=(): {"id": 1})
+    monkeypatch.setattr(
+        jobs.db,
+        "q",
+        lambda sql, params=(): (
+            [{"id": 88}] if "delete from remote_jobs" in sql
+            else [{"id": 99, "apply_url": "https://careers.google.com/404"}] if "from remote_jobs where is_active" in sql
+            else []
+        ),
+    )
+    monkeypatch.setattr(jobs.db, "run", lambda sql, params=(): deleted.append(params))
+    monkeypatch.setattr(cron, "allow", lambda *a, **kw: True)
+
+    c = app.test_client()
+    assert c.post("/api/cron/jobs").status_code == 403
+    r = c.post("/api/cron/jobs", headers={"X-Cron-Key": "job-secret-123"})
+    assert r.status_code == 200
+    assert r.json["ok"] is True
+    assert r.json["synced"] == 4
+    assert r.json["removed"] == 5  # 4 feed deletions + 1 404 curated link
+    assert deleted == [(99,)]
+
+
+def test_student_otp_register_and_direct_apply(monkeypatch):
+    import io
+    from routes import auth_routes, public
+    from security import ApiError
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, DEV_SHOW_OTP=True, TZ=timezone.utc)
+    app.register_blueprint(auth_routes.bp)
+    app.register_blueprint(public.bp)
+
+    @app.errorhandler(ApiError)
+    def _api_err(e):
+        return {"error": e.message}, e.status
+
+    otps = {}
+    users = {}
+    apps_saved = []
+    mails = []
+
+    def _run(sql, params=()):
+        if "insert into email_otps" in sql:
+            otps[params[0]] = {"email": params[0], "code_hash": params[1], "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10)}
+        elif "delete from email_otps" in sql:
+            otps.pop(params[0], None)
+
+    def _one(sql, params=()):
+        if "from users where lower(email)=%s" in sql:
+            return users.get(params[0])
+        if "from users where id=%s and is_active" in sql:
+            return next((u for u in users.values() if u["id"] == params[0]), None)
+        if "from email_otps where email=%s" in sql:
+            return otps.get(params[0])
+        if "insert into users" in sql:
+            u = {
+                "id": 77, "name": params[0], "email": params[1], "phone": params[2], "password_hash": params[3],
+                "role": "applicant", "is_active": True, "must_change_password": False, "email_verified": True,
+                "track": params[4], "resume_path": params[5], "resume_name": params[6], "mentor_id": None,
+            }
+            users[params[1]] = u
+            return u
+        if "from open_roles where title=%s" in sql:
+            return {"requires_test": True}
+        if "from applications where lower(email)=%s" in sql:
+            return None
+        if "insert into applications" in sql:
+            row = {"id": 99, "name": params[0], "email": params[1], "role_applied": params[4], "timeline_months": params[8]}
+            apps_saved.append((row, params[6], params[7]))
+            return row
+        return None
+
+    monkeypatch.setattr(auth_routes.db, "run", _run)
+    monkeypatch.setattr(auth_routes.db, "one", _one)
+    monkeypatch.setattr(public.db, "run", _run)
+    monkeypatch.setattr(public.db, "one", _one)
+    monkeypatch.setattr("security.db.one", _one)
+    monkeypatch.setattr(auth_routes, "allow", lambda *a, **kw: True)
+    monkeypatch.setattr(public, "allow", lambda *a, **kw: True)
+    monkeypatch.setattr(auth_routes.mailer, "send_mail", lambda *a, **kw: mails.append(a) or "sent")
+    monkeypatch.setattr(public.mailer, "send_mail", lambda *a, **kw: mails.append(a) or "sent")
+    monkeypatch.setattr(auth_routes.services, "company", lambda: "UpStep")
+    monkeypatch.setattr(auth_routes.services, "record_consent", lambda *a, **kw: None)
+    monkeypatch.setattr(public.services, "record_consent", lambda *a, **kw: None)
+    monkeypatch.setattr(public.services, "notify_admins_application", lambda *a, **kw: 0)
+    monkeypatch.setattr(public.ai, "screen_application", lambda *a, **kw: None)
+    monkeypatch.setattr(public.automation, "status_link", lambda *a, **kw: "https://upstep.test/me")
+    monkeypatch.setattr(public, "site_settings", lambda: {"company_name": "UpStep"})
+    monkeypatch.setattr(auth_routes.storage, "validate_resume", lambda f: ("pdf", b"%PDF-1.4"))
+    monkeypatch.setattr(auth_routes.storage, "save_resume", lambda ext, data: "stored/resume-77.pdf")
+
+    c = app.test_client()
+    r1 = c.post("/api/auth/send-otp", json={"name": "Riya", "email": "riya@example.com"})
+    assert r1.status_code == 200
+    otp = r1.json["dev_otp"]
+    assert len(otp) == 6
+
+    r2 = c.post("/api/auth/register-student", data={
+        "name": "Riya", "email": "riya@example.com", "phone": "9876543210",
+        "category": "commerce", "password": "Password1", "otp": otp, "accept_terms": "1",
+        "resume": (io.BytesIO(b"%PDF-1.4"), "riya.pdf"),
+    }, content_type="multipart/form-data")
+    assert r2.status_code == 201
+    assert r2.json["user"]["track"] == "commerce"
+    assert r2.json["user"]["has_resume"] is True
+    tok = r2.json["token"]
+
+    # Registered student applies directly with only role + duration (no password or re-uploaded resume needed)
+    r3 = c.post("/api/applications", data={"role": "Data Analyst", "timeline_months": "3", "accept_terms": "1"},
+                headers={"Authorization": f"Bearer {tok}"}, content_type="multipart/form-data")
+    assert r3.status_code == 201
+    assert apps_saved[0][1] == "stored/resume-77.pdf"
+    assert apps_saved[0][2] == "riya.pdf"

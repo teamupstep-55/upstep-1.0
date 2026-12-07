@@ -44,6 +44,8 @@ def ensure_schema(app):
         db.one("select application_id from intern_daily_logs limit 1")
         db.one("select application_id from intern_weekly_updates limit 1")
         db.one("select id from remote_jobs limit 1")
+        db.one("select track, resume_path, resume_name from users limit 1")
+        db.one("select email from email_otps limit 1")
         if (db.one("select count(*) c from mcq_questions")["c"] == 0
                 or db.one("select count(*) c from mcq_questions where topic='python_basics'")["c"] < 60
                 or db.one("select count(*) c from mcq_questions where topic='fullstack'")["c"] < 40):
@@ -52,7 +54,7 @@ def ensure_schema(app):
         return
     except Exception as e:                                      # noqa: BLE001
         app.logger.warning("Database schema is behind (%s). Applying migrations.", e)
-    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql", "migration_intern_dashboard.sql", "migration_jobs_and_cleanup.sql"):
+    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql", "migration_intern_dashboard.sql", "migration_jobs_and_cleanup.sql", "migration_student_register_otp.sql"):
         try:
             db.apply_sql_file(os.path.join(HERE, "..", "supabase", name))
             app.logger.info("Applied %s", name)

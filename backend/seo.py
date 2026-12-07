@@ -31,16 +31,20 @@ def _index():
         return fh.read()
 
 
-def _page(title, desc, body_html="", path="/", jsonld=None, status=200, noindex=False):
+def _page(title, desc, body_html="", path="/", jsonld=None, status=200, noindex=False, keywords=""):
     raw = _index()
     if raw is None:
         return jsonify(error="The website has not been built yet. Run 'npm run build' in the frontend folder."), 404
     base = services.site_url()
     head = [f"<title>{E(title)}</title>", f'<meta name="description" content="{E(desc[:300])}">', f'<link rel="canonical" href="{E(base + path)}">',
             f'<meta property="og:title" content="{E(title)}">', f'<meta property="og:description" content="{E(desc[:300])}">',
-            f'<meta property="og:url" content="{E(base + path)}">', '<meta property="og:type" content="website">']
-    if noindex:
-        head.append('<meta name="robots" content="noindex">')
+            f'<meta property="og:url" content="{E(base + path)}">', '<meta property="og:type" content="website">',
+            f'<meta property="og:site_name" content="{E(services.company())}">',
+            '<meta name="twitter:card" content="summary_large_image">',
+            f'<meta name="twitter:title" content="{E(title)}">', f'<meta name="twitter:description" content="{E(desc[:300])}">']
+    if keywords:
+        head.append(f'<meta name="keywords" content="{E(keywords[:400])}">')
+    head.append('<meta name="robots" content="noindex">' if noindex else '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">')
     if jsonld:
         head.append('<script type="application/ld+json">' + json.dumps(jsonld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026") + "</script>")
     out = re.sub(r"<title>.*?</title>", "", raw, count=1, flags=re.S).replace("</head>", "\n".join(head) + "\n</head>", 1)
@@ -81,7 +85,7 @@ def robots():
 @bp.get("/sitemap.xml")
 def sitemap():
     base = services.site_url()
-    urls = [("/", None), ("/classes", None), ("/list-your-class", None), ("/advertise", None), ("/apply", None)]
+    urls = [("/", None), ("/jobs", None), ("/resume", None), ("/apply", None), ("/help", None), ("/reviews", None), ("/classes", None), ("/list-your-class", None), ("/advertise", None)]
     urls += [(p, None) for p in LEGAL_PATHS.values()]
     for r in db.q("select slug, updated_at from classes where status='live' order by id"):
         urls.append((f"/classes/{r['slug']}", r["updated_at"]))
@@ -144,13 +148,83 @@ def render_for(path):
                 f"{' · Verified' if c['verified'] else ''}{' · rated ' + str(rating) + '/5 by ' + str(c['rating_count']) + ' students' if rating else ''}</p>"
                 f"<p>{E(c['description'] or '')}</p><h2>Courses and fees</h2><ul>{rows}</ul></main>")
         return _page(title, desc, body, path, ld)
-    static = {"/": (services.setting("tagline") or co, f"{co}: {services.setting('tagline')}"),
-              "/list-your-class": (f"List your class for free in {city} | {co}", f"Add your institute to the {city} class directory. Free listing, verified by phone."),
-              "/advertise": (f"Advertise your institute | {co}", f"Reach students searching for classes in {city}. Clearly labelled sponsored placements."),
-              "/apply": (f"Apply for the internship | {co}", "Apply for a 30-day guided internship with a mentor, daily tasks and a certificate.")}
+    if path == "/":
+        base = services.site_url()
+        roles = db.q("select title from open_roles where active order by title") or []
+        role_li = "".join(f"<li>{E(r['title'])} Internship</li>" for r in roles)
+        title = f"{co} | Online Internship, Real-Time Projects, Remote & Pune Jobs, Resume Checker"
+        desc = (
+            f"Apply for {co} online internships in Full Stack, Python, Frontend, Data Analyst, UI/UX, Digital Marketing & HR. "
+            "Pass the assessment, get an offer letter, build a live GitHub project with optional mentorship, check your resume keywords, and browse Remote & Pune jobs."
+        )
+        kw = (
+            f"{co}, online internship, remote internship India, internship with certificate, "
+            "full stack developer internship, python backend internship, frontend react internship, "
+            "data analyst internship, ui ux designer internship, digital marketing internship, "
+            "remote jobs, pune jobs, ATS resume keyword checker, free resume PDF builder"
+        )
+        ld = {
+            "@context": "https://schema.org",
+            "@type": "EducationalOrganization",
+            "name": co,
+            "url": base + "/",
+            "description": desc,
+            "sameAs": [base + "/jobs", base + "/resume", base + "/apply"],
+        }
+        body = (
+            f"<main><h1>{E(co)} – Online Internship, Remote &amp; Pune Jobs, Resume Builder</h1>"
+            f"<p>{E(desc)}</p>"
+            f"<h2>Open Internship Tracks</h2><ul>{role_li}</ul>"
+            "<p><a href='/apply'>Apply for Internship</a> | <a href='/jobs'>Browse Remote &amp; Pune Jobs</a> | <a href='/resume'>Resume Builder &amp; ATS Keyword Checker</a></p></main>"
+        )
+        return _page(title, desc, body, path, ld, keywords=kw)
+
+    if path == "/jobs":
+        jrows = db.q("select title, company, location, source from remote_jobs where is_active order by featured desc, id desc limit 25") or []
+        j_li = "".join(f"<li>{E(r['title'])} at {E(r['company'])} ({E(r['location'])})</li>" for r in jrows)
+        title = f"Remote & Pune Jobs | {co}"
+        desc = "Browse live auto-synced Remote and Pune-based tech, software, Python, React, Data, UI/UX, Marketing & HR jobs."
+        kw = "remote jobs, pune jobs, pune it jobs, work from home jobs, remote software engineer jobs, fresher remote jobs"
+        body = f"<main><h1>Remote &amp; Pune Jobs</h1><p>{E(desc)}</p><ul>{j_li}</ul></main>"
+        return _page(title, desc, body, path, keywords=kw)
+
+    if path == "/resume":
+        title = f"Free ATS Resume Builder & Keyword Checker | {co}"
+        desc = "Create an ATS-friendly resume, check your resume score against UpStep internship keywords, add missing skills in 1 click, and download a clean PDF."
+        kw = "resume builder, free resume PDF generator, ATS resume keyword checker, internship resume score, tech resume keywords"
+        body = f"<main><h1>Resume Builder &amp; Keyword Checker</h1><p>{E(desc)}</p></main>"
+        return _page(title, desc, body, path, keywords=kw)
+
+    static = {
+        "/help": (
+            f"Help & FAQ | {co}",
+            f"Frequently asked questions about {co} online internships, 30-question MCQ test, offer letter, GitHub projects, and certificates.",
+            f"{co} help, internship FAQ, online test rules, internship certificate verification",
+        ),
+        "/reviews": (
+            f"Student Reviews & Outcomes | {co}",
+            f"Read verified student reviews and project outcomes from {co} interns.",
+            f"{co} reviews, student internship reviews, coding internship feedback",
+        ),
+        "/list-your-class": (
+            f"List your class for free in {city} | {co}",
+            f"Add your institute to the {city} class directory. Free listing, verified by phone.",
+            f"list coaching class {city}, institute directory",
+        ),
+        "/advertise": (
+            f"Advertise your institute | {co}",
+            f"Reach students searching for classes in {city}. Clearly labelled sponsored placements.",
+            f"advertise coaching {city}, education ads",
+        ),
+        "/apply": (
+            f"Apply for Online Internship | {co}",
+            f"Apply for a 1, 3, 4, or 6-month guided internship at {co} with online screening, offer letter, live GitHub project, and QR-verified certificate.",
+            f"apply online internship, coding internship application, student internship 2026, remote internship with offer letter",
+        ),
+    }
     if path in static:
-        t, d = static[path]
-        return _page(t if path != "/" else co, d, "", path)
+        t, d, kw = static[path]
+        return _page(t, d, f"<main><h1>{E(t)}</h1><p>{E(d)}</p></main>", path, keywords=kw)
     for slug, p in LEGAL_PATHS.items():
         if path == p:
             doc = services.latest_legal(slug)

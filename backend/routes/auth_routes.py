@@ -13,7 +13,9 @@ bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 def me_payload(u):
     out = {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"],
-           "must_change_password": u["must_change_password"], "email_verified": u["email_verified"]}
+           "must_change_password": u["must_change_password"], "email_verified": u["email_verified"],
+           "track": u.get("track"), "phone": u.get("phone"),
+           "has_resume": bool(u.get("resume_path")), "resume_name": u.get("resume_name")}
     if u["role"] == "student" and u["mentor_id"]:
         m = db.one("select name from users where id=%s", (u["mentor_id"],))
         out["mentor_name"] = m["name"] if m else None
@@ -91,6 +93,101 @@ def _send_verification(u):
     mailer.send_mail(u["email"], f"Confirm your email – {co}",
                      f"Hi {u['name']},\n\nPlease confirm your email address so you can post reviews:\n"
                      f"{services.site_url()}/verify-email/{raw}\n\nThis link works for 48 hours.\n\n– {co}")
+
+
+import secrets
+import storage
+
+
+@bp.post("/send-otp")
+def send_register_otp():
+    """Send a 6-digit email verification OTP to a new student before completing registration."""
+    b = request.get_json(silent=True) or {}
+    if not allow(f"otp:{client_ip()}", 8, 3600):
+        bad("Too many OTP requests from this connection. Please try again later.", 429)
+    name = text(b, "name", 120, True, "Full name")
+    email = text(b, "email", 160, True, "Email").lower()
+    if len(name) < 2:
+        bad("Please enter your full name.")
+    if not EMAIL_RE.match(email):
+        bad("Please enter a valid email address.")
+    if db.one("select 1 from users where lower(email)=%s", (email,)):
+        bad("This email is already registered. Please sign in instead.", 409)
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    db.run(
+        """insert into email_otps (email, code_hash, expires_at)
+           values (%s, %s, now() + interval '10 minutes')
+           on conflict (email) do update set code_hash=excluded.code_hash, expires_at=excluded.expires_at, created_at=now()""",
+        (email, hash_token(otp)),
+    )
+    co = services.company()
+    mailer.send_mail(
+        email,
+        f"Your {co} verification OTP: {otp}",
+        f"Hi {name},\n\nYour {co} email verification code is: {otp}\n\nThis code is valid for 10 minutes.\n\n– {co}",
+    )
+    out = {"ok": True, "message": "Verification OTP sent to your email."}
+    if current_app.config.get("DEV_SHOW_OTP"):
+        out["dev_otp"] = otp
+    return jsonify(out)
+
+
+@bp.post("/register-student")
+def register_student():
+    """Verify email OTP, store resume + category (cs/commerce) + phone, and sign the student in."""
+    f = request.form
+    if not allow(f"regstu:{client_ip()}", 8, 3600):
+        bad("Too many sign-ups from this connection. Please try again later.", 429)
+    body = {k: f.get(k, "") for k in ("name", "email", "phone", "otp", "category")}
+    name = text(body, "name", 120, True, "Full name")
+    email = text(body, "email", 160, True, "Email").lower()
+    phone = text(body, "phone", 20, True, "Contact number")
+    otp = (body.get("otp") or "").strip()
+    raw_cat = (body.get("category") or "cs").strip().lower()
+    track = "commerce" if raw_cat == "commerce" else "cs"
+    pw = f.get("password") or ""
+    if len(name) < 2:
+        bad("Please enter your full name.")
+    if not EMAIL_RE.match(email):
+        bad("Please enter a valid email address.")
+    digits = "".join(c for c in phone if c.isdigit())
+    if not 8 <= len(digits) <= 15:
+        bad("Please enter a valid contact number.")
+    if len(otp) != 6 or not otp.isdigit():
+        bad("Enter the 6-digit OTP sent to your email.")
+    problem = password_problem(pw)
+    if problem:
+        bad(problem)
+    if f.get("accept_terms") not in ("1", "true", "on", "yes"):
+        bad("Please accept the Terms of Use, Privacy Policy and Internship Terms.")
+    if db.one("select 1 from users where lower(email)=%s", (email,)):
+        bad("This email is already registered. Please sign in instead.", 409)
+
+    otp_row = db.one("select * from email_otps where email=%s", (email,))
+    if not otp_row or otp_row["expires_at"] < datetime.now(timezone.utc) or otp_row["code_hash"] != hash_token(otp):
+        bad("Invalid or expired OTP. Please request a new code.", 400)
+
+    file = request.files.get("resume")
+    if not file or not file.filename:
+        bad("Please attach your resume (PDF or Word).")
+    try:
+        ext, data = storage.validate_resume(file)
+    except ValueError as e:
+        bad(str(e))
+    try:
+        key = storage.save_resume(ext, data)
+    except Exception:
+        current_app.logger.exception("register resume upload failed")
+        bad("We could not save your resume right now. Please try again in a minute.", 502)
+
+    u = db.one(
+        """insert into users (name,email,phone,password_hash,role,email_verified,track,resume_path,resume_name)
+           values (%s,%s,%s,%s,'applicant',true,%s,%s,%s) returning *""",
+        (name, email, phone, generate_password_hash(pw), track, key, (file.filename or "resume")[:160]),
+    )
+    db.run("delete from email_otps where email=%s", (email,))
+    services.record_consent(("terms", "privacy", "internship-terms"), "register", u["id"], email, client_ip())
+    return jsonify(token=make_token(u), user=me_payload(u), message="Registration complete!"), 201
 
 
 @bp.post("/register")

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useSite } from '../../auth'
+import { useAuth, useSite } from '../../auth'
 import { usePageTitle } from '../../components/Public'
 import { FLOW, UxPage } from '../../components/UxShell'
 import { ReviewSection } from './Reviews'
@@ -27,6 +27,7 @@ const Stat = ({ n, label }) => <div className="ux-stat"><b>{useCount(n)}</b><spa
 
 export default function Home() {
   const site = useSite()
+  const { user } = useAuth()
   usePageTitle('')
   const [mFilter, setMFilter] = useState('all')
   return (
@@ -35,8 +36,9 @@ export default function Home() {
         <span className="pill"><i />Applications open</span>
         <h1 className="ux-h1">Take the test. Train. Ship a <span>real project.</span></h1>
         <p className="ux-lead">{site.company_name} takes you from application to a completion certificate: an online assessment, an offer letter, optional mentorship and a real-world project.</p>
-        <div className="ux-row" style={{ maxWidth: 460, gap: 10, flexWrap: 'wrap' }}>
+        <div className="ux-row" style={{ maxWidth: 560, gap: 10, flexWrap: 'wrap' }}>
           <Link className="gz-btn blue" to="/apply">Apply now</Link>
+          {!user && <Link className="gz-btn ghost" to="/register">Register</Link>}
           <Link className="gz-btn ghost" to="/resume">Build &amp; check resume</Link>
         </div>
         <div className="ux-stats" style={{ maxWidth: 520 }}><Stat n={30} label="questions, 30 s each" /><Stat n={1} label="day to your offer" /><Stat n={1} label="real project" /></div>

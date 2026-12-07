@@ -7,7 +7,7 @@ import mailer
 import services
 import storage
 from core import site_settings
-from security import EMAIL_RE, allow, bad, check_password_hash, client_ip, generate_password_hash, make_token, password_problem, text
+from security import EMAIL_RE, _load_user, allow, bad, check_password_hash, client_ip, generate_password_hash, make_token, password_problem, text
 
 bp = Blueprint("public", __name__, url_prefix="/api")
 
@@ -32,7 +32,13 @@ def apply():
     if not allow(f"apply:{client_ip()}", 5, 3600):
         bad("Too many applications from this connection. Please try again later.", 429)
 
+    signed_in = _load_user()
     body = {k: f.get(k, "") for k in ("name", "email", "phone", "college", "role", "message")}
+    if signed_in:
+        body["name"] = body["name"] or signed_in["name"] or ""
+        body["email"] = signed_in["email"] or ""
+        body["phone"] = body["phone"] or signed_in.get("phone") or ""
+        body["college"] = body["college"] or signed_in.get("college") or "Student"
     name = text(body, "name", 120, True, "Full name")
     email = text(body, "email", 160, True, "Email").lower()
     phone = text(body, "phone", 20, True, "Phone number")
@@ -57,8 +63,8 @@ def apply():
     if timeline not in (1, 3, 4, 6) and (timeline is not None or role_row["requires_test"]):
         bad("Please choose how long you want the internship to be: 1, 3, 4 or 6 months.")
     password = f.get("password") or ""
-    account = None
-    if role_row["requires_test"]:                    # these roles run on a login dashboard
+    account = signed_in
+    if role_row["requires_test"] and not signed_in:                    # these roles run on a login dashboard
         problem = password_problem(password)
         if problem:
             bad(problem)
@@ -70,21 +76,26 @@ def apply():
     if f.get("accept_terms") not in ("1", "true", "on", "yes"):
         bad("Please tick the box to accept the Terms of Use, Privacy Policy and Internship Terms.")
     file = request.files.get("resume")
-    if not file or not file.filename:
+    if file and file.filename:
+        try:
+            ext, data = storage.validate_resume(file)
+        except ValueError as e:
+            bad(str(e))
+        try:
+            key = storage.save_resume(ext, data)
+        except Exception:
+            current_app.logger.exception("resume upload failed")
+            bad("We could not save your resume right now. Please try again in a minute.", 502)
+        resume_name = (file.filename or "resume")[:160]
+    elif signed_in and signed_in.get("resume_path"):
+        key = signed_in["resume_path"]
+        resume_name = (signed_in.get("resume_name") or "resume.pdf")[:160]
+    else:
         bad("Please attach your resume.")
-    try:
-        ext, data = storage.validate_resume(file)
-    except ValueError as e:
-        bad(str(e))
-    try:
-        key = storage.save_resume(ext, data)
-    except Exception:
-        current_app.logger.exception("resume upload failed")
-        bad("We could not save your resume right now. Please try again in a minute.", 502)
 
     row = db.one("""insert into applications (name,email,phone,college,role_applied,message,resume_path,resume_name,timeline_months,mcq_stage)
                      values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning *""",
-                 (name, email, phone, college, role, message, key, (file.filename or "resume")[:160], timeline,
+                 (name, email, phone, college, role, message, key, resume_name, timeline,
                   "test_open" if role_row["requires_test"] else None))
     user_payload = None
     if role_row["requires_test"]:

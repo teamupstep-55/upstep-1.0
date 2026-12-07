@@ -17,10 +17,13 @@ const CATEGORIES = [
 ]
 
 const SOURCE_LABELS = {
-  linkedin: 'LinkedIn',
-  google: 'Google Careers',
+  greenhouse: 'Pune / Tech Board',
+  jobicy: 'Jobicy India',
+  himalayas: 'Himalayas',
   remotive: 'Remotive',
   arbeitnow: 'Arbeitnow',
+  linkedin: 'LinkedIn',
+  google: 'Google Careers',
   curated: 'Featured',
 }
 
@@ -50,9 +53,9 @@ export default function Jobs() {
   return (
     <UxPage>
       <section aria-label="Remote jobs header">
-        <span className="pill"><i />Remote-only opportunities</span>
-        <h1 className="ux-h2" style={{ marginTop: 10 }}>Remote Jobs &amp; Hiring Posts</h1>
-        <p className="ux-lead">Curated LinkedIn jobs &amp; hiring posts, Google Careers remote roles, and verified remote feeds for UpStep students.</p>
+        <span className="pill"><i />Remote &amp; Pune opportunities</span>
+        <h1 className="ux-h2" style={{ marginTop: 10 }}>Remote &amp; Pune Jobs</h1>
+        <p className="ux-lead">Auto-synced Pune-based openings and remote-only jobs from Jobicy India, Himalayas, Remotive, Arbeitnow &amp; tech boards—plus 1-click LinkedIn &amp; Google Careers search.</p>
 
         <div className="ux-jobs-quick">
           <a className="gz-btn blue sm" href={linkedInJobsUrl} target="_blank" rel="noopener noreferrer">
@@ -75,11 +78,12 @@ export default function Jobs() {
             placeholder="Search role, company, or skill (e.g. Python, React, Figma)…"
             aria-label="Search remote jobs"
           />
-          <select className="gz-input" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Filter source" style={{ maxWidth: 200 }}>
-            <option value="all">All sources</option>
+          <select className="gz-input" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Filter source" style={{ maxWidth: 210 }}>
+            <option value="all">All (Remote + Pune)</option>
+            <option value="pune">Pune-based only</option>
+            <option value="remote">Remote-only</option>
             <option value="linkedin">LinkedIn Jobs &amp; Posts</option>
             <option value="google">Google Careers</option>
-            <option value="remote">Remote API Feeds</option>
           </select>
         </div>
 

@@ -761,7 +761,6 @@ create table if not exists intern_weekly_updates (
 
 alter table intern_weekly_updates enable row level security;
 
--- ===== Remote Jobs Board (Remotive/Arbeitnow cache + Admin curated LinkedIn/Google links) =====
 drop table if exists standups cascade;
 
 create table if not exists remote_jobs (
@@ -787,3 +786,16 @@ create index if not exists ix_remote_jobs_active
   on remote_jobs(is_active, featured desc, fetched_at desc);
 
 alter table remote_jobs enable row level security;
+
+alter table users add column if not exists track text;
+alter table users add column if not exists resume_path text;
+alter table users add column if not exists resume_name text;
+
+create table if not exists email_otps (
+  email text primary key,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+alter table email_otps enable row level security;

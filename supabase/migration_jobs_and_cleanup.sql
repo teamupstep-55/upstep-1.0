@@ -1,4 +1,4 @@
--- Remote jobs board (Option B + C: Remotive/Arbeitnow cache + Admin curated LinkedIn/Google links)
+-- Remote jobs board (Remotive, Arbeitnow, Jobicy India, Himalayas, RemoteOK, Greenhouse Pune/Remote)
 -- and removal of daily standups table.
 
 drop table if exists standups cascade;
@@ -7,7 +7,7 @@ create table if not exists remote_jobs (
   id bigserial primary key,
   title text not null,
   company text not null,
-  source text not null default 'remote',      -- linkedin | google | remotive | arbeitnow | curated
+  source text not null default 'remote',      -- greenhouse | jobicy | himalayas | remotive | remoteok | arbeitnow | linkedin | google | curated
   category text not null default 'software',  -- software | frontend | python | data | uiux | marketing | hr
   job_type text not null default 'Remote',
   location text not null default 'Remote',

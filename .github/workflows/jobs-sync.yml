@@ -1,0 +1,18 @@
+# Runs ONLY job posting sync + expired/removed job cleanup every 6 hours (and on manual dispatch).
+# Setup: GitHub repo > Settings > Secrets and variables > Actions:
+#   SITE_URL    = https://upstep-1-0.onrender.com
+#   CRON_SECRET = <same CRON_SECRET env var set on Render>
+name: remote-jobs-sync
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+jobs:
+  sync-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync remote jobs and remove expired postings
+        run: |
+          curl -fsS --max-time 60 --retry 2 -X POST \
+            -H "X-Cron-Key: ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.SITE_URL }}/api/cron/jobs"

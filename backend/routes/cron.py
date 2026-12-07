@@ -25,3 +25,17 @@ def run():
     if not hmac.compare_digest(_key().encode(), secret.encode()):
         bad("Forbidden.", 403)
     return jsonify(results=automation.run_all())
+
+
+@bp.route("/jobs", methods=["GET", "POST"])
+def sync_jobs_only():
+    """Run ONLY Pune + Remote job posting sync & removed-job cleanup (independent of student/email automations)."""
+    secret = current_app.config.get("CRON_SECRET")
+    if not secret:
+        return jsonify(error="Not found."), 404
+    if not allow(f"cron_jobs:{client_ip()}", 60, 3600):
+        bad("Too many requests.", 429)
+    if not hmac.compare_digest(_key().encode(), secret.encode()):
+        bad("Forbidden.", 403)
+    from routes import jobs
+    return jsonify(ok=True, **jobs.sync_remote_jobs())

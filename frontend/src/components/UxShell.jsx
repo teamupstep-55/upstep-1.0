@@ -21,8 +21,18 @@ export function UxPage({ children, narrow, bare }) {
         </nav>
         <div className="ux-act">
           <ThemeToggle />
-          {dash ? <Link className="gz-btn ghost sm" to={dash}>Dashboard</Link> : <Link className="gz-btn ghost sm" to="/login">Sign in</Link>}
-          {!dash && <Link className="gz-btn blue sm ux-hide-sm" to="/apply">Apply now</Link>}
+          {dash ? (
+            <>
+              <Link className="gz-btn ghost sm" to={dash}>Dashboard</Link>
+              <Link className="gz-btn blue sm ux-hide-sm" to="/apply">Apply now</Link>
+            </>
+          ) : (
+            <>
+              <Link className="gz-btn ghost sm" to="/register">Register</Link>
+              <Link className="gz-btn ghost sm" to="/login">Sign in</Link>
+              <Link className="gz-btn blue sm ux-hide-sm" to="/apply">Apply now</Link>
+            </>
+          )}
         </div>
       </header>
       <main className={`ux-main ${narrow ? 'narrow' : ''}`}>
