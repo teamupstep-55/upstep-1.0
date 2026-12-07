@@ -12,7 +12,7 @@ import mailer
 import services
 import storage
 from core import (day_number, ensure_mentor_channel, performance_map, site_settings, temp_password, today)
-from security import EMAIL_RE, auth, bad, int_list, pick_date, staff_scope, text, generate_password_hash
+from security import EMAIL_RE, auth, bad, int_list, new_token, pick_date, staff_scope, text, generate_password_hash
 
 bp = Blueprint("staff", __name__, url_prefix="/api/staff")
 is_admin = lambda: g.user["role"] == "admin"
