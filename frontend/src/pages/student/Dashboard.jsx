@@ -4,7 +4,7 @@ import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { fmtDate, fmtDay, fmtTime, KIND_LABEL, OUTCOME, STATUS } from '../../util'
 import { Async, Badge, Empty, PageHead, useFetch } from '../../components/ui'
-import { WeeklyRepoBox } from '../public/Program'
+import { RoleWeeklyPlan, WeeklyRepoBox } from '../public/Program'
 
 function Journey({ me, prog }) {
   const total = prog?.total_days || me.training_days
@@ -139,6 +139,9 @@ export default function Dashboard() {
               <div>
                 {prog && (
                   <WeeklyRepoBox dash={prog} base="/applicant/me" reload={st.reload} track={appInfo?.track} onSuccess={setMsg} onError={setErr} />
+                )}
+                {prog && prog.weekly_plan && (
+                  <RoleWeeklyPlan dash={prog} roleFallback={appInfo?.role} />
                 )}
                 <div className="box">
                   <h3>Your mentor</h3>

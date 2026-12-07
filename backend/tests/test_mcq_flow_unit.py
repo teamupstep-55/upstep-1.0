@@ -911,3 +911,71 @@ def test_notify_admins_registration_sends_details(monkeypatch):
     assert reg_sent[0][1] == "New student registered: Riya"
     assert "Category: Commerce" in reg_sent[0][2]
     assert "Resume: riya.pdf" in reg_sent[0][2]
+
+
+def test_role_wise_weekly_curriculum_training_projects_and_interview_questions():
+    import curriculum
+
+    # 1 month: 4 weeks -> Week 1 training (2 mini-projects), Weeks 2-3 projects, Week 4 full capstone
+    p1 = curriculum.build_role_weekly_plan("Backend Developer (Python)", 1)
+    assert len(p1) == 4
+    assert p1[0]["phase"] == "training" and len(p1[0]["mini_projects"]) == 2
+    assert p1[1]["phase"] == "project"
+    assert p1[-1]["phase"] == "capstone"
+    assert all(len(w["interview_questions"]) >= 3 for w in p1)
+
+    # 3 months: 12 weeks -> Week 1 training (2 mini-projects), Weeks 2-11 projects, Week 12 capstone
+    p3 = curriculum.build_role_weekly_plan("Full Stack Developer", 3)
+    assert len(p3) == 12
+    assert sum(1 for w in p3 if w["phase"] == "training") == 1
+    assert len(p3[0]["mini_projects"]) == 2
+    assert p3[-1]["phase"] == "capstone"
+
+    # 4 and 6 months: 16 and 24 weeks -> Weeks 1-2 training (2 mini-projects each), then 1 project/week, final capstone
+    p4 = curriculum.build_role_weekly_plan("Data Analyst", 4)
+    assert len(p4) == 16
+    assert [w["phase"] for w in p4[:2]] == ["training", "training"]
+    assert all(len(w["mini_projects"]) == 2 for w in p4[:2])
+    assert p4[-1]["phase"] == "capstone"
+
+    p6 = curriculum.build_role_weekly_plan("Frontend Developer", 6)
+    assert len(p6) == 24
+    assert [w["phase"] for w in p6[:2]] == ["training", "training"]
+    assert p6[-1]["phase"] == "capstone"
+    assert p1[0]["title"] != p6[0]["title"]  # role-wise tasks differ by role
+
+
+def test_sync_role_tasks_for_existing_student():
+    import curriculum
+    from datetime import date
+
+    inserted = []
+    deleted = []
+
+    class _FakeDb:
+        def __init__(self):
+            self.seq = 100
+
+        def one(self, sql, params=()):
+            if "Week %%Training%%" in sql or "Week %Training%" in sql:
+                return None
+            if "from users where id=%s" in sql:
+                return {"id": 29, "mentor_id": 42, "start_date": date(2026, 12, 7), "training_days": 180}
+            if "from applications" in sql:
+                return {"role_applied": "Frontend Developer", "timeline_months": 6}
+            if "insert into tasks" in sql:
+                self.seq += 1
+                inserted.append((self.seq, params[0], params[1]))
+                return {"id": self.seq}
+            return None
+
+        def run(self, sql, params=()):
+            if "delete from task_assignments" in sql:
+                deleted.append(params)
+
+    made = curriculum.sync_role_tasks_for_student(29, db_mod=_FakeDb())
+    assert made == 24
+    assert deleted == [(29,)]
+    assert "Mini-Project 1" in inserted[0][2]
+    assert "Interview Questions from this Task:" in inserted[0][2]
+    assert "Capstone" in inserted[-1][1]

@@ -259,6 +259,8 @@ def internship_dashboard_data(a, stage=None, db_mod=db):
     ) if uid else []
     sub_row = db_mod.one("select github_url, submitted_at, review_status, review_note, readme_confirmed from repo_submissions where application_id=%s", (a["id"],))
     repo_row = db_mod.one("select title, github_url, instructions from internship_repos where track=%s and timeline_months=%s and active", (a.get("track"), a.get("timeline_months")))
+    import curriculum
+    weekly_plan = curriculum.build_role_weekly_plan(a.get("role_applied"), months)
     return {
         "start_date": start_dt.isoformat(),
         "end_date": end_dt.isoformat(),
@@ -266,11 +268,14 @@ def internship_dashboard_data(a, stage=None, db_mod=db):
         "current_day": current_day,
         "total_weeks": total_weeks,
         "current_week": current_week,
+        "training_weeks": 2 if months >= 4 else 1,
+        "role": a.get("role_applied"),
         "completed_days": completed_days,
         "completed_count": len(completed_days),
         "logs": logs,
         "weekly_updates": weekly_updates,
         "weekly_tasks": weekly_tasks,
+        "weekly_plan": weekly_plan,
         "project_repo_url": a.get("project_repo_url"),
         "project_repo_saved_at": a.get("project_repo_saved_at"),
         "final_unlocked": current_day >= total_days or stage in ("submitted", "completed") or (sub_row or {}).get("review_status") == "changes_requested",

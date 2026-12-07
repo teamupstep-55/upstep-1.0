@@ -25,6 +25,11 @@ def _cert_summary(u):
 @auth("student")
 def dashboard():
     u = g.user
+    try:
+        import curriculum
+        curriculum.sync_role_tasks_for_student(u["id"], db_mod=db)
+    except Exception:
+        pass
     me = {"name": u["name"], "phase": u["phase"], "start_date": u["start_date"], "training_days": u["training_days"],
           "day": day_number(u), "outcome": u["outcome"]}
     mentor = db.one("select name from users where id=%s", (u["mentor_id"],)) if u["mentor_id"] else None
@@ -73,6 +78,11 @@ def dashboard():
 @bp.get("/tasks")
 @auth("student")
 def tasks():
+    try:
+        import curriculum
+        curriculum.sync_role_tasks_for_student(g.user["id"], db_mod=db)
+    except Exception:
+        pass
     rows = db.q("""select ta.id, ta.status, ta.submission_text, ta.submission_link, ta.submitted_at, ta.is_late,
                           ta.feedback, ta.points, t.title, t.description, t.due_date, t.max_points, t.kind,
                           c.name as assigned_by

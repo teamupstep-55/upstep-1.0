@@ -403,7 +403,12 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
         if gid:
             t.run("insert into group_members (group_id, student_id) values (%s,%s) on conflict do nothing", (gid, u["id"]))
     ensure_mentor_channel(u["id"])
-    made = apply_template(u["id"], tpl, start) if tpl else 0
+    import curriculum
+    made = curriculum.seed_student_weekly_tasks(
+        u["id"], a.get("role_applied"), a.get("timeline_months"), start_date=start, created_by=mentor_id, db_mod=db
+    )
+    if not made and tpl:
+        made = apply_template(u["id"], tpl, start)
     co = company()
     marks = latest_marks(aid)
     marks_line = f"Assessment Score: {marks['score']}/{marks['total']} ({marks['pct']:.1f}%)\n" if marks else ""
@@ -450,6 +455,10 @@ def ensure_student_enrolled_for_intern(aid, how="accepted offer"):
             if gid:
                 db.run("insert into group_members (group_id, student_id) values (%s,%s) on conflict do nothing", (gid, u["id"]))
             ensure_mentor_channel(u["id"])
+            import curriculum
+            curriculum.seed_student_weekly_tasks(
+                u["id"], a.get("role_applied"), a.get("timeline_months"), start_date=u.get("start_date"), created_by=mentor_id, db_mod=db
+            )
         return a["user_id"]
     res = enrol_application(aid, how=how, send_email=False)
     return res.get("student_id")

@@ -136,6 +136,61 @@ const addDaysLocal = (dt, n) => new Date(dt.getFullYear(), dt.getMonth(), dt.get
 const fmtShortDate = (dt) => dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 const fmtMonthYear = (dt) => dt.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
+export function RoleWeeklyPlan({ dash, roleFallback, submittedWeeks }) {
+  const plan = dash?.weekly_plan || []
+  if (!plan.length) return null
+  const currentWeek = dash.current_week || 1
+  const totalWeeks = dash.total_weeks || plan.length
+  const doneSet = submittedWeeks || new Set((dash.weekly_updates || []).map((u) => u.week_no))
+
+  return (
+    <div className="box">
+      <div className="head" style={{ marginBottom: 10 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Role-Wise Weekly Roadmap ({dash.role || roleFallback || 'Internship'})</h3>
+          <p className="small muted" style={{ margin: '4px 0 0' }}>
+            {dash.training_weeks === 2 ? 'Weeks 1–2 Training (2 small projects/week)' : 'Week 1 Training (2 small projects)'} → Progressive weekly projects → Final full project
+          </p>
+        </div>
+        <span className="badge blue">Week {currentWeek} / {totalWeeks}</span>
+      </div>
+      <div style={{ display: 'grid', gap: 10 }}>
+        {plan.map((w) => {
+          const isDone = doneSet.has(w.week_no)
+          const isOpen = w.week_no <= currentWeek
+          const tone = isDone ? 'green' : w.phase === 'capstone' ? 'gold' : w.phase === 'training' ? 'blue' : isOpen ? 'blue' : ''
+          const badgeTxt = isDone ? 'Submitted' : w.level
+          return (
+            <details key={w.week_no} open={w.week_no === currentWeek} style={{ border: '1px solid var(--line, #e2e8f0)', borderRadius: 12, padding: '10px 14px', background: isOpen ? 'transparent' : 'rgba(148,163,184,0.06)' }}>
+              <summary style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontWeight: 600 }}>
+                <span>{w.title}</span>
+                <span className={`badge ${tone}`}>{badgeTxt}</span>
+              </summary>
+              <div style={{ marginTop: 10, fontSize: '0.92rem', lineHeight: 1.55 }}>
+                {w.mini_projects && w.mini_projects.length > 0 ? (
+                  <ul style={{ margin: '0 0 10px', paddingLeft: 18 }}>
+                    {w.mini_projects.map((mp, idx) => <li key={idx} style={{ marginBottom: 4 }}>{mp}</li>)}
+                  </ul>
+                ) : (
+                  <p style={{ margin: '0 0 10px' }}>{w.deliverable}</p>
+                )}
+                {w.interview_questions && w.interview_questions.length > 0 && (
+                  <div style={{ background: 'rgba(59,130,246,0.06)', borderRadius: 10, padding: '10px 12px' }}>
+                    <b style={{ fontSize: '0.85rem' }}>Interview questions from this task:</b>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                      {w.interview_questions.map((iq, idx) => <li key={idx} style={{ marginBottom: 4 }}>{iq}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </details>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function WeeklyRepoBox({ dash, base, reload, track, onSuccess, onError }) {
   const totalWeeks = dash.total_weeks || 4
   const currentWeek = dash.current_week || 1
@@ -274,23 +329,47 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
     )
   }
 
+  const weeklyPlan = d.weekly_plan || []
+  const submittedWeeks = new Set(weeklyUpdates.map((u) => u.week_no))
+
   const weeklyTasksBox = (
-    <div className="box">
-      <div className="head" style={{ marginBottom: 10 }}>
-        <h3 style={{ margin: 0 }}>Weekly Tasks</h3>
-        <span className="badge blue">Week {currentWeek} / {totalWeeks}</span>
+    <div style={{ display: 'grid', gap: 16 }}>
+      <RoleWeeklyPlan dash={d} roleFallback={data.role} submittedWeeks={submittedWeeks} />
+
+      <div className="box">
+        <div className="head" style={{ marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>Assigned Weekly Tasks</h3>
+          <span className="badge blue">Week {currentWeek} / {totalWeeks}</span>
+        </div>
+        {weeklyTasks.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>Assigned weekly tasks will appear here once your workspace tasks unlock.</p>
+        ) : (
+          <ul className="list">
+            {weeklyTasks.map((t) => (
+              <li key={t.id}>
+                <div><div className="t">{t.title}</div>{t.due_date && <span className="small muted">Due {fmtShortDate(parseIsoDate(t.due_date))} · {t.max_points} pts</span>}</div>
+                <span className={`badge ${t.status === 'approved' ? 'green' : t.status === 'submitted' ? 'blue' : 'gold'}`}>{t.status}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {weeklyTasks.length === 0 ? (
-        <p className="small muted" style={{ margin: 0 }}>Weekly tasks assigned by our team will appear here.</p>
-      ) : (
-        <ul className="list">
-          {weeklyTasks.map((t) => (
-            <li key={t.id}>
-              <div><div className="t">{t.title}</div>{t.due_date && <span className="small muted">Due {fmtShortDate(parseIsoDate(t.due_date))} · {t.max_points} pts</span>}</div>
-              <span className={`badge ${t.status === 'approved' ? 'green' : t.status === 'submitted' ? 'blue' : 'gold'}`}>{t.status}</span>
-            </li>
-          ))}
-        </ul>
+
+      {weeklyPlan.length > 0 && (
+        <div className="box">
+          <div className="head" style={{ marginBottom: 8 }}>
+            <h3 style={{ margin: 0 }}>Interview Prep Questions (From Your Tasks)</h3>
+            <span className="badge gold">{weeklyPlan.reduce((acc, w) => acc + (w.interview_questions?.length || 0), 0)} questions</span>
+          </div>
+          <p className="small muted" style={{ margin: '0 0 10px' }}>Questions interviewers commonly ask from your assigned training &amp; project tasks:</p>
+          <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8, fontSize: '0.92rem' }}>
+            {weeklyPlan.filter((w) => w.week_no <= currentWeek || w.phase === 'capstone').flatMap((w) =>
+              (w.interview_questions || []).map((q, idx) => (
+                <li key={`${w.week_no}-${idx}`}><b>Week {w.week_no}:</b> {q}</li>
+              ))
+            )}
+          </ol>
+        </div>
       )}
     </div>
   )
