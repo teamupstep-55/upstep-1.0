@@ -121,11 +121,13 @@ def send_register_otp():
         (email, hash_token(otp)),
     )
     co = services.company()
-    mailer.send_mail(
+    mail_status = mailer.send_mail(
         email,
         f"Your {co} verification OTP: {otp}",
         f"Hi {name},\n\nYour {co} email verification code is: {otp}\n\nThis code is valid for 10 minutes.\n\n– {co}",
     )
+    if mail_status == "failed":
+        bad("Could not deliver verification OTP email. Check the email address and try again.", 502)
     out = {"ok": True, "message": "Verification OTP sent to your email."}
     if current_app.config.get("DEV_SHOW_OTP"):
         out["dev_otp"] = otp

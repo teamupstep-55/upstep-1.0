@@ -5,7 +5,7 @@ import { PublicDock } from './Dock'
 import { ThemeToggle } from './Theme'
 
 // One look for every public and intern page: soft orbs, top bar (links on desktop), bottom dock (phones), light/dark switch.
-export function UxPage({ children, narrow, bare }) {
+export function UxPage({ children, narrow, bare, onBack }) {
   const { user } = useAuth()
   const site = useSite()
   const nav = useNavigate()
@@ -38,7 +38,7 @@ export function UxPage({ children, narrow, bare }) {
       <main className={`ux-main ${narrow ? 'narrow' : ''}`}>
         {loc.pathname !== '/' && (
           <div style={{ margin: '6px 0 4px' }}>
-            <button type="button" className="gz-btn ghost sm" onClick={() => (window.history.length > 1 ? nav(-1) : nav('/'))}>← Back</button>
+            <button type="button" className="gz-btn ghost sm" onClick={onBack || (() => (window.history.length > 1 ? nav(-1) : nav('/')))}>← Back</button>
           </div>
         )}
         {children}

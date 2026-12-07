@@ -6,6 +6,16 @@ import { Consent, PublicShell, usePageTitle } from '../../components/Public'
 import { UxPage } from '../../components/UxShell'
 import { Err, Field, useAction } from '../../components/ui'
 
+const TYPO_DOMAINS = {
+  'yopmaill.com': 'yopmail.com',
+  'gmai.com': 'gmail.com',
+  'gmial.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'outlok.com': 'outlook.com',
+}
+
 export function Register() {
   usePageTitle('Register as a student')
   const nav = useNavigate()
@@ -24,6 +34,8 @@ export function Register() {
   const validateDetails = () => {
     if (f.name.trim().length < 2) return 'Enter your full name.'
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return 'Enter a valid email address.'
+    const dom = f.email.trim().split('@')[1]?.toLowerCase()
+    if (dom && TYPO_DOMAINS[dom]) return `Check your email domain ("@${dom}") — did you mean "@${TYPO_DOMAINS[dom]}"?`
     const d = f.phone.replace(/\D/g, '')
     if (d.length < 8 || d.length > 15) return 'Enter a valid contact number.'
     if (!file) return 'Please attach your resume (PDF or Word).'
@@ -84,7 +96,7 @@ export function Register() {
   }
 
   return (
-    <UxPage narrow>
+    <UxPage narrow onBack={step === 1 ? () => { setError(''); setStep(0) } : undefined}>
       <h1 className="ux-h2" style={{ marginTop: 16 }}>Student Registration</h1>
       <p className="ux-lead">Register once with email OTP verification and your resume, then apply directly to open roles.</p>
       <div className="ux-bar" aria-label={`Step ${step + 1} of 2`}><i className="on" /><i className={step === 1 ? 'on' : ''} /></div>
@@ -136,7 +148,7 @@ export function Register() {
           <label className="gz-label" htmlFor="r-otp">Enter 6-digit verification OTP sent to {f.email}</label>
           <input id="r-otp" className="gz-input" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" autoFocus />
           <div className="ux-row">
-            <button type="button" className="gz-btn ghost" onClick={() => { setError(''); setStep(0) }}>Back</button>
+            <button type="button" className="gz-btn ghost" onClick={() => { setError(''); setStep(0) }}>← Edit details</button>
             <button type="button" className="gz-btn ghost" disabled={busy} onClick={sendOtp}>Resend OTP</button>
             <button className="gz-btn blue" disabled={busy}>{busy ? 'Verifying…' : 'Verify OTP & Register'}</button>
           </div>
