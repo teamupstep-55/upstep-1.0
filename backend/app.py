@@ -19,6 +19,9 @@ load_dotenv()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+_PING_STARTED = False
+
+
 class Provider(DefaultJSONProvider):
     @staticmethod
     def default(o):
@@ -211,6 +214,29 @@ def create_app(test_config=None):
     if app.config["AUTO_SCHEDULER"] and not app.config.get("TESTING"):
         import automation
         automation.start_scheduler(app, int(env("AUTO_INTERVAL_MIN", "30")))
+
+    # ---- keep-awake: Render free plan sleeps after 15 idle minutes ----
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    global _PING_STARTED
+    if (not test_config and ping_url
+            and os.environ.get("SELF_PING", "1") != "0"
+            and not _PING_STARTED):
+        _PING_STARTED = True
+        import threading
+        import time as _time
+        import urllib.request
+
+        def _self_ping():
+            _time.sleep(120)
+            while True:
+                try:
+                    urllib.request.urlopen(ping_url + "/api/health", timeout=30).read()
+                except Exception as e:
+                    app.logger.warning("self-ping failed: %s", e)
+                _time.sleep(600)
+
+        threading.Thread(target=_self_ping, daemon=True, name="self-ping").start()
+
     return app
 
 
