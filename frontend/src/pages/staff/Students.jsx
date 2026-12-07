@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
@@ -41,10 +41,36 @@ export default function Students() {
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
   const [approvedModal, setApprovedModal] = useState(null)
+  const [unreadByStudent, setUnreadByStudent] = useState({})
   const { error, run } = useAction()
+
+  useEffect(() => {
+    if (!user?.id) return
+    let dead = false
+    const sync = async () => {
+      try {
+        const d = await api('/chat/unread?after=0')
+        if (dead) return
+        const counts = {}
+        for (const m of (d.recent_incoming || [])) {
+          if (!m.student_id) continue
+          const seen = Number(localStorage.getItem(`upstep_chat_seen_${user.id}_ch_${m.channel_id}`) || 0)
+          if (m.id > seen) counts[m.student_id] = (counts[m.student_id] || 0) + 1
+        }
+        setUnreadByStudent(counts)
+      } catch { /* ignore */ }
+    }
+    sync()
+    const id = setInterval(() => { if (!document.hidden) sync() }, 8000)
+    return () => { dead = true; clearInterval(id) }
+  }, [user?.id])
   const patch = async (id, body) => { await run(() => api(`/staff/students/${id}`, { method: 'PATCH', body }), 'Saved'); st.reload() }
   const sendCompletionForm = async (s) => {
     const r = await run(() => api(`/staff/students/${s.id}/send-completion-form`, { method: 'POST' }), `Completion form emailed to ${s.name}`)
+    if (r) st.reload()
+  }
+  const generateTasks = async (s) => {
+    const r = await run(() => api(`/staff/students/${s.id}/generate-tasks`, { method: 'POST' }), `Tasks generated for ${s.name}`)
     if (r) st.reload()
   }
   return (
@@ -63,7 +89,22 @@ export default function Students() {
               <tbody>
                 {rows.map((s) => (
                   <tr key={s.id} style={s.is_active ? undefined : { opacity: 0.55 }}>
-                    <td><Link to={`/admin/students/${s.id}`}><b>{s.name}</b></Link><br /><span className="small muted">{s.college || '—'}</span></td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {unreadByStudent[s.id] > 0 && (
+                          <Link to="/admin/chat" className="ux-wa-badge" title="New chat message" aria-label={`${unreadByStudent[s.id]} unread messages`}>
+                            {unreadByStudent[s.id]}
+                          </Link>
+                        )}
+                        <Link to={`/admin/students/${s.id}`}><b>{s.name}</b></Link>
+                      </div>
+                      {s.tasks_total === 0 && (
+                        <div style={{ marginTop: 6 }}>
+                          <button type="button" className="btn gold sm" onClick={() => generateTasks(s)}>Generate tasks</button>
+                        </div>
+                      )}
+                      <br /><span className="small muted">{s.college || '—'}</span>
+                    </td>
                     {admin && <td className="small">{s.email}<br />{s.phone || '—'}</td>}
                     <td>{admin ? (
                       <select className="input" style={{ minWidth: 140 }} value={s.mentor_id || ''} onChange={(e) => patch(s.id, { mentor_id: e.target.value || null })} aria-label={`Mentor for ${s.name}`}>

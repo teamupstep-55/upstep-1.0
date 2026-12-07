@@ -124,6 +124,36 @@ def notify_admins_application(app_row, test_status, db_mod=db):
     return sent
 
 
+def notify_mentor_assigned(mentor_id, student_name, role_applied="Internship", timeline_months=1, db_mod=db):
+    """Email the assigned mentor when a student is assigned to them."""
+    if not mentor_id:
+        return False
+    try:
+        m = db_mod.one("select name, email from users where id=%s and role='mentor' and is_active", (mentor_id,))
+    except Exception:
+        return False
+    if not m or not m.get("email"):
+        return False
+    em = m["email"].strip()
+    if em.lower().endswith((".test", "@example.com", "@example.org", "@example.net")):
+        return False
+    co = company()
+    try:
+        mailer.send_mail(
+            em,
+            f"New student assigned: {student_name} – {co}",
+            f"Hi {m['name']},\n\n"
+            f"You have been assigned a new student:\n"
+            f"Student: {student_name}\n"
+            f"Role: {role_applied or 'Internship'}\n"
+            f"Duration: {timeline_months or 1} month(s)\n\n"
+            f"Sign in to your mentor dashboard to generate their tasks and message them: {site_url()}/login\n\n– {co}",
+        )
+        return True
+    except Exception:
+        return False
+
+
 def build_offer_letter_email(a, co=None, marks=None, subject=None, meta=None):
     """Build (subject, plain_body, html_or_none, attachments) in clean HR email style with Offer Letter PDF attached."""
     meta = meta if meta is not None else site_settings()
@@ -377,6 +407,8 @@ def enrol_application(aid, mentor_id=None, start_date=None, how="selected by adm
             f"Your daily tasks unlock automatically from {start:%d %b %Y}.\n\n– {co}",
         )
     log_auto("enrolled", f"{a['name']} enrolled ({how}); mentor #{mentor_id or '-'}; {made} scheduled tasks", "application", aid, u["id"])
+    if mentor_id:
+        notify_mentor_assigned(mentor_id, a["name"], a.get("role_applied"), a.get("timeline_months"), db_mod=db)
     return {"student_id": u["id"], "temp_password": pw, "upgraded": bool(existing), "email_status": email_status,
             "scheduled_tasks": made, "mentor_id": mentor_id}
 

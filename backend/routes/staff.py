@@ -174,6 +174,7 @@ def update_application(aid):
                 db.run("update users set mentor_id=%s where id=%s", (mentor_id, a["user_id"]))
                 ensure_mentor_channel(a["user_id"])
             email_status, offer_released = _shortlist_and_notify(aid, a, bool(b.get("take_interview")), note, mentor_id=mentor_id)
+            services.notify_mentor_assigned(mentor_id, a["name"], a.get("role_applied"), a.get("timeline_months"), db_mod=db)
             return jsonify(ok=True, email_status=email_status, offer_released=offer_released)
         db.run("update applications set status='shortlisted', pipeline='shortlisted', admin_note=%s where id=%s", (note, aid))
         return jsonify(ok=True, email_status=None, offer_released=False)
@@ -404,59 +405,74 @@ def interview_result(aid):
 
 
 # ======================================================================= pipeline: generate 3-month tasks
+def _generate_plan_for_student(sid, creator_id, months=3):
+    existing = db.one("select count(*) c from task_assignments ta join tasks t on t.id=ta.task_id where ta.student_id=%s and t.source='plan'", (sid,))
+    if existing and existing["c"] > 0:
+        bad("Tasks are already generated for this student.", 409)
+    start = today()
+    total_weeks = max(4, min(24, int(months or 3) * 4))
+    training = [
+        ("Week 1: Onboarding & Environment Setup", "Set up development environment, read documentation, understand team workflow and tools."),
+        ("Week 2: Fundamentals & Best Practices", "Study core technologies, complete tutorials, and learn coding standards used by the team."),
+        ("Week 3: Guided Practice Project", "Build a small guided practice project to apply learned concepts under mentorship."),
+        ("Week 4: Training Assessment", "Complete the training assessment, present learnings, and prepare for real project work."),
+    ]
+    project_pool = [
+        ("Project Kickoff & Planning", "Understand project requirements, set up repository, create initial architecture plan."),
+        ("Core Feature Development – Phase 1", "Implement the first set of core features with proper testing."),
+        ("Core Feature Development – Phase 2", "Continue feature development, code review sessions, iterate based on feedback."),
+        ("Integration & Testing", "Integrate modules, write integration tests, fix bugs from QA feedback."),
+        ("Advanced Features & Optimization", "Implement advanced features, performance optimization, security review."),
+        ("User Testing & Feedback", "Conduct user testing, gather feedback, implement high-priority changes."),
+        ("Final Polish & Documentation", "Final bug fixes, code documentation, deployment preparation."),
+        ("Project Presentation & Review", "Final project presentation, code handoff, performance review and feedback."),
+    ]
+    with db.tx() as t:
+        for i in range(total_weeks):
+            wk = i + 1
+            due = start + timedelta(weeks=wk)
+            if i < len(training):
+                title, desc = training[i]
+                kind = "training"
+            else:
+                p_title, desc = project_pool[(i - len(training)) % len(project_pool)]
+                title = f"Week {wk}: {p_title}"
+                kind = "project"
+            tid = t.one(
+                "insert into tasks (title, description, due_date, max_points, kind, created_by, source) values (%s,%s,%s,10,%s,%s,'plan') returning id",
+                (title, desc, due, kind, creator_id),
+            )["id"]
+            t.run("insert into task_assignments (task_id, student_id) values (%s,%s)", (tid, sid))
+    return total_weeks
+
+
 @bp.post("/applications/<int:aid>/generate-tasks")
 @auth("admin")
 def generate_tasks(aid):
-    """Auto-generate a 3-month internship task plan: 1 month training + 2 months project."""
+    """Auto-generate a weekly internship task plan for an enrolled applicant."""
     a = db.one("select * from applications where id=%s", (aid,))
     if not a:
         bad("Application not found.", 404)
     if not a["user_id"]:
         bad("This applicant doesn't have a student account yet. Select them first.")
-    sid = a["user_id"]
-    start = today()
-    with db.tx() as t:
-        # Month 1: Training (4 weeks)
-        training = [
-            ("Week 1: Onboarding & Environment Setup",
-             "Set up development environment, read documentation, understand team workflow and tools."),
-            ("Week 2: Fundamentals & Best Practices",
-             "Study core technologies, complete tutorials, and learn coding standards used by the team."),
-            ("Week 3: Guided Practice Project",
-             "Build a small guided practice project to apply learned concepts under mentorship."),
-            ("Week 4: Training Assessment",
-             "Complete the training assessment, present learnings, and prepare for real project work."),
-        ]
-        for i, (title, desc) in enumerate(training):
-            due = start + timedelta(weeks=i + 1)
-            tid = t.one("insert into tasks (title, description, due_date, max_points, kind, created_by, source) values (%s,%s,%s,10,'training',%s,'plan') returning id",
-                        (title, desc, due, g.user["id"]))["id"]
-            t.run("insert into task_assignments (task_id, student_id) values (%s,%s)", (tid, sid))
-        # Month 2-3: Project (8 weeks)
-        project = [
-            ("Week 5: Project Kickoff & Planning",
-             "Understand project requirements, set up repository, create initial architecture plan."),
-            ("Week 6: Core Feature Development – Phase 1",
-             "Implement the first set of core features with proper testing."),
-            ("Week 7: Core Feature Development – Phase 2",
-             "Continue feature development, code review sessions, iterate based on feedback."),
-            ("Week 8: Integration & Testing",
-             "Integrate modules, write integration tests, fix bugs from QA feedback."),
-            ("Week 9: Advanced Features & Optimization",
-             "Implement advanced features, performance optimization, security review."),
-            ("Week 10: User Testing & Feedback",
-             "Conduct user testing, gather feedback, implement high-priority changes."),
-            ("Week 11: Final Polish & Documentation",
-             "Final bug fixes, code documentation, deployment preparation."),
-            ("Week 12: Project Presentation & Review",
-             "Final project presentation, code handoff, performance review and feedback."),
-        ]
-        for i, (title, desc) in enumerate(project):
-            due = start + timedelta(weeks=i + 5)
-            tid = t.one("insert into tasks (title, description, due_date, max_points, kind, created_by, source) values (%s,%s,%s,10,'project',%s,'plan') returning id",
-                        (title, desc, due, g.user["id"]))["id"]
-            t.run("insert into task_assignments (task_id, student_id) values (%s,%s)", (tid, sid))
-    return jsonify(ok=True, message="12-week task plan generated"), 201
+    weeks = _generate_plan_for_student(a["user_id"], g.user["id"], months=a.get("timeline_months") or 3)
+    return jsonify(ok=True, message=f"{weeks}-week task plan generated"), 201
+
+
+@bp.post("/students/<int:sid>/generate-tasks")
+@auth("staff")
+def generate_tasks_for_student(sid):
+    """Assigned mentor (or admin) generates the weekly task plan directly for a student."""
+    u = db.one("select id, role, mentor_id, training_days, email from users where id=%s and role='student'", (sid,))
+    if not u:
+        bad("Student not found.", 404)
+    if g.user["role"] == "mentor" and u.get("mentor_id") != g.user["id"]:
+        bad("Only the assigned mentor can generate tasks for this student.", 403)
+    app_row = db.one("select timeline_months from applications where user_id=%s or applicant_user_id=%s or lower(email)=lower(%s) order by id desc limit 1",
+                     (sid, sid, u["email"]))
+    months = (app_row or {}).get("timeline_months") or max(1, round((u.get("training_days") or 30) / 30))
+    weeks = _generate_plan_for_student(sid, g.user["id"], months=months)
+    return jsonify(ok=True, message=f"{weeks}-week task plan generated"), 201
 
 
 # ======================================================================= students
@@ -566,6 +582,16 @@ def update_student(sid):
     db.run("update users set " + ", ".join(f"{k}=%s" for k in f) + " where id=%s", tuple(f.values()) + (sid,))
     if f.get("mentor_id"):
         ensure_mentor_channel(sid)
+        st_row = db.one("select name, email from users where id=%s", (sid,))
+        if st_row:
+            app_row = db.one("select role_applied, timeline_months from applications where user_id=%s or lower(email)=lower(%s) order by id desc limit 1",
+                             (sid, st_row["email"]))
+            services.notify_mentor_assigned(
+                f["mentor_id"], st_row["name"],
+                (app_row or {}).get("role_applied") or "Internship",
+                (app_row or {}).get("timeline_months") or 1,
+                db_mod=db,
+            )
     return jsonify(ok=True)
 
 

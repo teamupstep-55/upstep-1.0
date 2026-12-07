@@ -239,7 +239,7 @@ alter table outbox enable row level security;
 insert into settings (key, value) values
   ('company_name', 'UpStep'),
   ('tagline', 'Train for 30 days. Then work on a real project with a real team.'),
-  ('contact_email', 'hello@example.com')
+  ('contact_email', 'team.upstep@gmail.com')
 on conflict (key) do nothing;
 
 insert into open_roles (title) values

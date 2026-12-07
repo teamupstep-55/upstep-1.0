@@ -6,7 +6,7 @@ export default function ChatPage() {
   const { user } = useAuth()
   return (
     <>
-      <PageHead title="Chat" sub={user.role === 'student' ? 'Message your mentor, your group and everyone in the programme.' : 'Talk with your students and groups.'} />
+      <PageHead title="Chat" sub={user.role === 'student' ? 'Direct chat with your mentor.' : user.role === 'mentor' ? 'Direct chat with your assigned students.' : 'Talk with students and mentors.'} />
       <Chat />
     </>
   )

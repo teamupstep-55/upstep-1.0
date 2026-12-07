@@ -22,7 +22,7 @@ export default function Help() {
       <h1 className="ux-h2" style={{ marginTop: 16 }}>Good to know</h1>
       <p className="ux-lead">Quick answers before you apply.</p>
       <div className="ux-faq">{QA.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
-      <div className="ux-row"><Link className="gz-btn blue" to="/apply">Apply now</Link>{site.contact_email && <a className="gz-btn ghost" href={`mailto:${site.contact_email}`}>Email us</a>}</div>
+      <div className="ux-row"><Link className="gz-btn blue" to="/apply">Apply now</Link>{site.contact_email && <a className="gz-btn ghost" href={`mailto:team.upstep@gmail.com`}>Email us</a>}</div>
     </UxPage>
   )
 }

@@ -145,14 +145,13 @@ const STUDENT_LINKS = [
   { to: '/app/project', label: 'Project & GitHub' },
   { to: '/app/test', label: 'Test' },
   { to: '/app/chat', label: 'Chat' },
-  { to: '/app/standup', label: 'Daily stand-up' }, { to: '/app/team', label: 'My team' },
 ]
 const STAFF_LINKS = (role) => [
   { to: '/admin', label: 'Overview', end: true },
   ...(role === 'admin' ? [{ to: '/admin/applications', label: 'Applications' }] : []),
   { to: '/admin/students', label: 'Students' }, { to: '/admin/tasks', label: 'Tasks' },
   ...(role === 'mentor' ? [{ to: '/admin/review', label: 'Review work' }] : []),
-  { to: '/admin/groups', label: 'Groups' },
+  ...(role === 'admin' ? [{ to: '/admin/groups', label: 'Groups' }] : []),
   { to: '/admin/schedule', label: 'Schedule' }, { to: '/admin/standups', label: 'Stand-ups' },
   { to: '/admin/chat', label: 'Chat' },
   ...(role === 'mentor' ? [{ to: '/admin/slots', label: 'Interview slots' }] : []),

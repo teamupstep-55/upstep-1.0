@@ -33,7 +33,7 @@ function Task({ t, onDone }) {
           {t.feedback && <div className="fb"><b>Mentor feedback:</b> {t.feedback}</div>}
           {t.locked && (
             <div className="notice" style={{ marginTop: 8 }}>
-              🔒 Complete and submit <b>{t.locked_by}</b> first. Tasks unlock for submission one by one in sequence.
+              🔒 Complete <b>{t.locked_by}</b> and wait for mentor approval first. Only one task can be submitted at a time in sequence.
             </div>
           )}
           {t.submitted_at && !canSubmit && (

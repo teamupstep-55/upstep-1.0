@@ -14,32 +14,30 @@ def channels():
     if u["role"] == "student":
         if u["mentor_id"]:
             ensure_mentor_channel(u["id"])
-        rows = db.q("""select c.id, c.kind, case when c.kind='general' then 'Everyone'
-                               when c.kind='group' then gr.name else 'Mentor: ' || coalesce(mu.name,'not assigned yet') end as name
+        rows = db.q("""select c.id, c.kind, 'Mentor: ' || coalesce(mu.name,'not assigned yet') as name
                        from channels c
-                       left join student_groups gr on gr.id=c.group_id
                        left join users s on s.id=c.student_id left join users mu on mu.id=s.mentor_id
-                       where c.kind='general'
-                          or (c.kind='group' and c.group_id in (select group_id from group_members where student_id=%s))
-                          or (c.kind='mentor' and c.student_id=%s and s.mentor_id is not null)
-                       order by c.kind, c.id""", (u["id"], u["id"]))
+                       where c.kind='mentor' and c.student_id=%s and s.mentor_id is not null
+                       order by c.id""", (u["id"],))
     else:
         if u["role"] == "mentor":
             db.run("""insert into channels (kind,name,student_id) select 'mentor','Mentor chat',id from users
                       where role='student' and mentor_id=%s on conflict do nothing""", (u["id"],))
+            rows = db.q("""select c.id, c.kind, s.name as name
+                           from channels c
+                           join users s on s.id=c.student_id
+                           where c.kind='mentor' and s.mentor_id=%s
+                           order by s.name""", (u["id"],))
         else:
             db.run("""insert into channels (kind,name,student_id) select 'mentor','Mentor chat',id from users
                       where role='student' and mentor_id is not null on conflict do nothing""")
-        rows = db.q("""select c.id, c.kind, case when c.kind='general' then 'Everyone'
-                               when c.kind='group' then 'Group: ' || gr.name
-                               else s.name || case when %s then ' (mentor: ' || coalesce(mu.name,'none') || ')' else '' end end as name
-                       from channels c
-                       left join student_groups gr on gr.id=c.group_id
-                       left join users s on s.id=c.student_id left join users mu on mu.id=s.mentor_id
-                       where %s or c.kind='general'
-                          or (c.kind='group' and gr.mentor_id=%s)
-                          or (c.kind='mentor' and s.mentor_id=%s)
-                       order by c.kind, name""", (u["role"] == "admin", u["role"] == "admin", u["id"], u["id"]))
+            rows = db.q("""select c.id, c.kind, case when c.kind='general' then 'Everyone'
+                                   when c.kind='group' then 'Group: ' || gr.name
+                                   else s.name || ' (mentor: ' || coalesce(mu.name,'none') || ')' end as name
+                           from channels c
+                           left join student_groups gr on gr.id=c.group_id
+                           left join users s on s.id=c.student_id left join users mu on mu.id=s.mentor_id
+                           order by c.kind, name""")
     return jsonify(channels=rows)
 
 
@@ -86,37 +84,32 @@ def unread():
     u = g.user
     after = request.args.get("after", default=0, type=int) or 0
     if u["role"] == "student":
-        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name, c.student_id
                        from messages m
                        join channels c on c.id=m.channel_id
                        left join users su on su.id=m.sender_id
-                       left join student_groups gr on gr.id=c.group_id
                        left join users s on s.id=c.student_id
-                       where (c.kind='general'
-                              or (c.kind='group' and c.group_id in (select group_id from group_members where student_id=%s))
-                              or (c.kind='mentor' and c.student_id=%s and s.mentor_id is not null))
+                       where c.kind='mentor' and c.student_id=%s and s.mentor_id is not null
                          and m.sender_id is distinct from %s
-                       order by m.id desc limit 50""", (u["id"], u["id"], u["id"])) or []
+                       order by m.id desc limit 50""", (u["id"], u["id"])) or []
     elif u["role"] == "mentor":
-        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name, c.student_id
                        from messages m
                        join channels c on c.id=m.channel_id
                        left join users su on su.id=m.sender_id
-                       left join student_groups gr on gr.id=c.group_id
                        left join users s on s.id=c.student_id
-                       where (c.kind='general'
-                              or (c.kind='group' and gr.mentor_id=%s)
-                              or (c.kind='mentor' and s.mentor_id=%s))
+                       where c.kind='mentor' and s.mentor_id=%s
                          and m.sender_id is distinct from %s
-                       order by m.id desc limit 50""", (u["id"], u["id"], u["id"])) or []
+                       order by m.id desc limit 50""", (u["id"], u["id"])) or []
     else:
-        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name
+        rows = db.q("""select m.id, m.channel_id, m.body, m.created_at, coalesce(su.name,'Team') as sender_name, c.student_id
                        from messages m
+                       join channels c on c.id=m.channel_id
                        left join users su on su.id=m.sender_id
                        where m.sender_id is distinct from %s
                        order by m.id desc limit 50""", (u["id"],)) or []
     max_id = rows[0]["id"] if rows else after
     newer = [r for r in rows if r["id"] > after] if after > 0 else []
     latest = newer[0] if newer else (rows[0] if rows else None)
-    recent_incoming = [{"id": r["id"], "channel_id": r["channel_id"]} for r in rows]
+    recent_incoming = [{"id": r["id"], "channel_id": r["channel_id"], "student_id": r["student_id"]} for r in rows]
     return jsonify(unread=len(newer), max_id=max_id, latest=latest, recent_incoming=recent_incoming)

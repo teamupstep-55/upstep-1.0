@@ -448,10 +448,6 @@ export function InternWorkspace({ base, data, reload, tab, setTab }) {
       {tab === 'mentor' && mentorBox}
       {tab === 'submit' && finalBox}
       {tab === 'help' && helpBox}
-
-      <p className="small muted" style={{ marginTop: 18 }}>
-        Need help? Contact <a href={`mailto:${helpEmail}`}>{helpEmail}</a>
-      </p>
     </>
   )
 }

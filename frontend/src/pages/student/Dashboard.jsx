@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../../api'
+import { useAuth } from '../../auth'
 import { fmtDate, fmtDay, fmtTime, KIND_LABEL, OUTCOME, STATUS } from '../../util'
 import { Async, Badge, Empty, PageHead, useFetch } from '../../components/ui'
 import { WeeklyRepoBox } from '../public/Program'
@@ -39,9 +41,27 @@ function Journey({ me, prog }) {
 }
 
 export default function Dashboard() {
+  const { user } = useAuth()
   const st = useFetch('/student/dashboard')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [mentorUnread, setMentorUnread] = useState(0)
+
+  useEffect(() => {
+    if (!user?.id) return
+    let dead = false
+    const loadUnread = async () => {
+      try {
+        const d = await api('/chat/unread?after=0')
+        if (dead) return
+        const cnt = (d.recent_incoming || []).filter((m) => m.id > Number(localStorage.getItem(`upstep_chat_seen_${user.id}_ch_${m.channel_id}`) || 0)).length
+        setMentorUnread(cnt)
+      } catch { /* ignore */ }
+    }
+    loadUnread()
+    const id = setInterval(() => { if (!document.hidden) loadUnread() }, 8000)
+    return () => { dead = true; clearInterval(id) }
+  }, [user?.id])
   return (
     <Async state={st}>
       {(d) => {
@@ -104,12 +124,12 @@ export default function Dashboard() {
                 )}
                 <div className="box">
                   <div className="head"><h3>Coming up this week</h3><Link to="/app/tasks">My tasks</Link></div>
-                  {d.upcoming.length === 0 ? <Empty title="No sessions this week" /> : (
+                  {d.upcoming.filter((e) => e.kind !== 'standup').length === 0 ? <Empty title="No sessions this week" /> : (
                     <ul className="list">
-                      {d.upcoming.map((e, i) => (
+                      {d.upcoming.filter((e) => e.kind !== 'standup').map((e, i) => (
                         <li key={i}>
                           <div><div className="t">{e.title}</div><span className="small muted">{fmtDay(e.occurrence_date)}, {fmtTime(e.starts_at)}</span></div>
-                          <Badge tone={e.kind === 'standup' ? 'gold' : 'blue'}>{e.category || KIND_LABEL[e.kind]}</Badge>
+                          <Badge tone="blue">{e.category || KIND_LABEL[e.kind]}</Badge>
                         </li>
                       ))}
                     </ul>
@@ -122,30 +142,24 @@ export default function Dashboard() {
                 )}
                 <div className="box">
                   <h3>Your mentor</h3>
-                  {d.mentor ? <><p style={{ fontSize: '1.25rem', fontFamily: 'var(--font-d)', fontWeight: 700, margin: '0 0 10px' }}>{d.mentor.name}</p><Link className="btn sm" to="/app/chat">Message your mentor</Link></>
-                    : <p className="muted">A mentor has not been assigned yet.</p>}
+                  {d.mentor ? (
+                    <>
+                      <p style={{ fontSize: '1.25rem', fontFamily: 'var(--font-d)', fontWeight: 700, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {mentorUnread > 0 && <span className="ux-wa-badge" aria-label={`${mentorUnread} unread`}>{mentorUnread}</span>}
+                        <span>{d.mentor.name}</span>
+                      </p>
+                      <Link className="btn sm" to="/app/chat">Message your mentor</Link>
+                    </>
+                  ) : <p className="muted">A mentor has not been assigned yet.</p>}
                 </div>
-                {!d.standup_done && d.me.phase === 'training' && (
-                  <div className="box" style={{ background: 'var(--marigold-soft)', borderColor: 'var(--marigold)' }}>
-                    <h3>Post today’s stand-up</h3>
-                    <p className="small">Takes one minute. Your mentor reads it before the call.</p>
-                    <Link className="btn sm" to="/app/standup">Write stand-up</Link>
-                  </div>
-                )}
                 <div className="box">
                   <h3>Announcements</h3>
                   {d.announcements.length === 0 ? <p className="muted small">Nothing new.</p> : (
                     <ul className="list">{d.announcements.map((a) => <li key={a.id} style={{ display: 'block' }}><div className="t">{a.title}</div>{a.body && <p className="small" style={{ margin: '2px 0' }}>{a.body}</p>}<span className="small muted">{fmtDate(a.created_at)}</span></li>)}</ul>
                   )}
                 </div>
-                {d.groups.length > 0 && (
-                  <div className="box"><h3>Your groups</h3><div className="chips">{d.groups.map((g) => <Link key={g.id} className="pchip" to="/app/team" style={{ textDecoration: 'none' }}>{g.name}</Link>)}</div></div>
-                )}
               </div>
             </div>
-            <p className="small muted" style={{ marginTop: 18 }}>
-              Need help? Contact <a href="mailto:team.upstep@gmail.com">team.upstep@gmail.com</a>
-            </p>
           </>
         )
       }}
