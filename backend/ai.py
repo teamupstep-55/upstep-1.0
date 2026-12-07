@@ -188,22 +188,7 @@ STOP = set("the a an and or to of in on for with is are was am i my it me we thi
 
 
 def standup_digest(mentor_id, day):
-    students = db.q("""select u.id, u.name from users u where u.role='student' and u.is_active and u.mentor_id=%s and u.start_date <= %s
-                       and u.outcome='in_progress' order by u.name""", (mentor_id, day))
-    ids = [s["id"] for s in students]
-    posted = {r["student_id"]: r for r in db.q("select * from standups where student_id = any(%s) and day=%s", (ids, day))} if ids else {}
-    blocked, missing, words = [], [], Counter()
-    for s in students:
-        sp = posted.get(s["id"])
-        if not sp:
-            missing.append(s["name"])
-            continue
-        b = (sp["blockers"] or "").strip()
-        if b.lower() not in _NONE:
-            blocked.append({"name": s["name"], "blocker": b})
-            words.update(set(w for w in re.findall(r"[a-z][a-z+#.]{2,}", b.lower()) if w not in STOP))
-    common = [w for w, n in words.most_common(6) if n >= 2]
-    return {"day": day, "students": len(students), "posted": len(posted), "blocked": blocked, "missing": missing, "common_problems": common}
+    return {"day": day, "students": 0, "posted": 0, "blocked": [], "missing": [], "common_problems": []}
 
 
 def digest_text(d):

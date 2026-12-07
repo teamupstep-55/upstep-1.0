@@ -16,7 +16,6 @@ import MyTasks from './pages/student/Tasks'
 import ProjectRepo from './pages/student/ProjectRepo'
 import CalendarPage from './pages/student/CalendarPage'
 import ChatPage from './pages/student/ChatPage'
-import Standup from './pages/student/Standup'
 import Team from './pages/student/Team'
 import Overview from './pages/staff/Overview'
 import Applications from './pages/staff/Applications'
@@ -26,7 +25,6 @@ import TasksAdmin from './pages/staff/Tasks'
 import Review from './pages/staff/Review'
 import Groups from './pages/staff/Groups'
 import Schedule from './pages/staff/Schedule'
-import Standups from './pages/staff/Standups'
 import Announcements from './pages/staff/Announcements'
 import Mentors from './pages/staff/Mentors'
 import Settings from './pages/staff/Settings'
@@ -40,6 +38,8 @@ import { ForgotPassword, Register, ResetPassword, VerifyEmail } from './pages/pu
 import Status from './pages/public/Status'
 import Me from './pages/public/Me'
 import Reviews from './pages/public/Reviews'
+import Jobs from './pages/public/Jobs'
+import JobsAdmin from './pages/staff/JobsAdmin'
 import CompletionForm from './pages/public/CompletionForm'
 import Pay from './pages/public/Pay'
 import { CertificatePage, VerifyCertificate } from './pages/public/Certificate'
@@ -152,10 +152,11 @@ const STAFF_LINKS = (role) => [
   { to: '/admin/students', label: 'Students' }, { to: '/admin/tasks', label: 'Tasks' },
   ...(role === 'mentor' ? [{ to: '/admin/review', label: 'Review work' }] : []),
   ...(role === 'admin' ? [{ to: '/admin/groups', label: 'Groups' }] : []),
-  { to: '/admin/schedule', label: 'Schedule' }, { to: '/admin/standups', label: 'Stand-ups' },
+  { to: '/admin/schedule', label: 'Schedule' },
   { to: '/admin/chat', label: 'Chat' },
   ...(role === 'mentor' ? [{ to: '/admin/slots', label: 'Interview slots' }] : []),
   ...(role === 'admin' ? [
+    { to: '/admin/jobs', label: 'Remote Jobs' },
     { to: '/admin/tests', label: 'Tests' }, { to: '/admin/test-results', label: 'Test Results' }, { to: '/admin/intern-programme', label: 'Intern programme' },
     { to: '/admin/interviews', label: 'Interviews' },
     { to: '/admin/slots', label: 'Interview slots' },
@@ -200,6 +201,7 @@ export default function App() {
       <Route path="/" element={<Home />} />
       <Route path="/path" element={<PathPage />} />
       <Route path="/reviews" element={<Reviews />} />
+      <Route path="/jobs" element={<Jobs />} />
       <Route path="/help" element={<Help />} />
       <Route path="/apply" element={<Apply />} />
       <Route path="/login" element={<Login />} />
@@ -228,7 +230,6 @@ export default function App() {
         <Route path="project" element={<ProjectRepo />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="chat" element={<ChatPage />} />
-        <Route path="standup" element={<Standup />} />
         <Route path="team" element={<Team />} />
         <Route path="test" element={<TestPage />} />
       </Route>
@@ -241,7 +242,7 @@ export default function App() {
         <Route path="review" element={<Review />} />
         <Route path="groups" element={<Groups />} />
         <Route path="schedule" element={<Schedule />} />
-        <Route path="standups" element={<Standups />} />
+        <Route path="jobs" element={<JobsAdmin />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="announcements" element={<Announcements />} />
         <Route path="mentors" element={<Mentors />} />

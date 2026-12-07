@@ -3,7 +3,7 @@ import { ymd, parseYmd, fmtTime, fmtDay, KIND_LABEL } from '../util'
 import { Badge, Empty, Err, useFetch } from './ui'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const LEGEND = [['class', 'var(--cobalt)'], ['standup', 'var(--marigold)'], ['workshop', 'var(--teal)'], ['mock_interview', 'var(--violet)'], ['meeting', '#8795a8']]
+const LEGEND = [['class', 'var(--cobalt)'], ['workshop', 'var(--teal)'], ['mock_interview', 'var(--violet)'], ['meeting', '#8795a8']]
 
 /** Month calendar showing events (with repeats expanded by the server) and task due dates. */
 export default function Calendar({ reloadKey = 0, onDeleteEvent }) {

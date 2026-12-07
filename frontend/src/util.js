@@ -7,7 +7,7 @@ export const fmtDay = (s) => parseYmd(s).toLocaleDateString('en-IN', { weekday: 
 export const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: tz })
 export const fmtDateTime = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 export const toLocalInput = (d) => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-export const KIND_LABEL = { class: 'Class', standup: 'Stand-up', mock_interview: 'Mock interview', workshop: 'Workshop', meeting: 'Meeting', other: 'Other' }
+export const KIND_LABEL = { class: 'Class', mock_interview: 'Mock interview', workshop: 'Workshop', meeting: 'Meeting', other: 'Other' }
 export const STATUS = {
   pending: ['To do', ''], overdue: ['Overdue', 'red'], submitted: ['In review', 'blue'],
   approved: ['Completed', 'green'], rework: ['Needs changes', 'gold'], incomplete: ['Missed', 'red'],

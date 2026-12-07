@@ -157,6 +157,17 @@ html[data-theme="dark"] .ux-rev-tag.test { color: #fbbf24; }
 .ux-pag-num { min-width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 700 13px inherit; cursor: pointer; }
 .ux-pag-num.on { background: var(--acc); border-color: var(--acc); color: #fff; }
 
+/* Remote jobs board (/jobs) */
+.ux-jobs-quick { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ux-jobs-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.ux-jobs-bar .gz-input { flex: 1 1 240px; }
+.ux-jobs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.ux-job-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.ux-job-card.feat { border-color: color-mix(in srgb, var(--acc) 55%, transparent); }
+.ux-job-card h3 { margin: 2px 0 0; font-size: 17px; color: var(--ink); }
+.ux-job-loc { font-size: 12px; color: var(--mute); font-weight: 600; }
+.ux-job-desc { margin: 4px 0 0; font-size: 13px; color: var(--mute); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
 /* ring + weeks (training) */
 .ux-ringw { position: relative; display: grid; place-items: center; margin: 14px 0; }
 .ux-ringw svg { transform: rotate(-90deg); } .ux-ringw .bg { stroke: var(--line); } .ux-ringw .fg { stroke: url(#uxg); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2, .8, .2, 1); }

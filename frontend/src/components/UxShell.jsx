@@ -17,7 +17,7 @@ export function UxPage({ children, narrow, bare }) {
       <header className="ux-top">
         <Brand />
         <nav className="ux-nav" aria-label="Site">
-          <NavLink to="/" end>Home</NavLink><NavLink to="/help">Help</NavLink>
+          <NavLink to="/" end>Home</NavLink><NavLink to="/jobs">Jobs</NavLink><NavLink to="/help">Help</NavLink>
         </nav>
         <div className="ux-act">
           <ThemeToggle />

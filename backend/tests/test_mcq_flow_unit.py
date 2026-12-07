@@ -625,3 +625,69 @@ def test_weekly_github_update_endpoint_saves_and_guards_future_week(monkeypatch)
     })
     assert r2.status_code == 409
     assert "opens later" in r2.json["error"].lower()
+
+
+def test_remote_jobs_public_filters_and_admin_add(monkeypatch):
+    from routes import jobs
+    from security import ApiError, make_token
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, TZ=timezone.utc)
+    app.register_blueprint(jobs.bp)
+
+    @app.errorhandler(ApiError)
+    def _api_err(e):
+        return {"error": e.message}, e.status
+
+    rows = [
+        {"id": 2, "title": "Remote Python Engineer", "company": "Acme", "source": "linkedin", "category": "python",
+         "job_type": "Remote", "location": "Worldwide Remote", "apply_url": "https://linkedin.com/jobs/view/1",
+         "description": "Flask APIs", "featured": True, "fetched_at": datetime.now(timezone.utc)},
+        {"id": 1, "title": "Remote React Developer", "company": "Google", "source": "google", "category": "frontend",
+         "job_type": "Remote", "location": "Remote India", "apply_url": "https://careers.google.com/jobs/2",
+         "description": "UI work", "featured": False, "fetched_at": datetime.now(timezone.utc)},
+    ]
+
+    def _one(sql, params=()):
+        if "from users where id=%s and is_active" in sql:
+            if params and params[0] == 32:
+                return {"id": 32, "name": "Student", "role": "student", "is_active": True}
+            return {"id": 1, "name": "Admin", "role": "admin", "is_active": True}
+        if "select max(fetched_at) as m" in sql:
+            return {"m": datetime.now(timezone.utc)}
+        if "insert into remote_jobs" in sql:
+            new_row = {
+                "id": 3, "title": params[0], "company": params[1], "source": params[2], "category": params[3],
+                "job_type": "Remote", "location": params[4], "apply_url": params[5], "description": params[6],
+                "featured": params[7], "fetched_at": datetime.now(timezone.utc),
+            }
+            rows.insert(0, new_row)
+            return new_row
+        return None
+
+    monkeypatch.setattr(jobs.db, "one", _one)
+    monkeypatch.setattr(jobs.db, "q", lambda sql, params=(): list(rows))
+    monkeypatch.setattr(jobs.db, "run", lambda sql, params=(): None)
+
+    c = app.test_client()
+    r = c.get("/api/jobs?source=linkedin&q=python")
+    assert r.status_code == 200
+    assert len(r.json["jobs"]) == 1
+    assert r.json["jobs"][0]["company"] == "Acme"
+
+    with app.app_context():
+        admin_tok = make_token({"id": 1, "role": "admin"})
+        student_tok = make_token({"id": 32, "role": "student"})
+
+    # Non-admin cannot add curated jobs
+    assert c.post("/api/staff/jobs", json={"title": "Test"}, headers={"Authorization": f"Bearer {student_tok}"}).status_code == 403
+
+    # Admin adds curated LinkedIn remote job
+    r_add = c.post(
+        "/api/staff/jobs",
+        json={"title": "Remote UI/UX Intern", "company": "Beta", "source": "linkedin", "category": "uiux",
+              "apply_url": "https://www.linkedin.com/posts/hiring-remote", "location": "Remote"},
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    assert r_add.status_code == 201
+    assert r_add.json["job"]["source"] == "linkedin"

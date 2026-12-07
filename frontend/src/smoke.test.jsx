@@ -107,12 +107,6 @@ describe('student area', () => {
     await see('Sneha Joshi')
     expect(document.body.textContent).not.toMatch(/@demo\.test|9000000/)
   })
-  it('stand-up saves', async () => {
-    open('/app/standup')
-    fireEvent.change(await screen.findByLabelText(/What will you work on today/), { target: { value: 'Build portfolio' } })
-    fireEvent.click(screen.getByRole('button', { name: /stand-up/i }))
-    await see('Stand-up saved')
-  })
   it('students cannot open the admin area', async () => {
     open('/admin')
     await see('Day 10 of 30')
@@ -124,7 +118,7 @@ describe('admin area', () => {
   const cases = [
     ['/admin', 'Quick actions'], ['/admin/applications', 'Applications'], ['/admin/students', 'Aarav Patil'],
     ['/admin/tasks', 'Set up Git and push your first repo'], ['/admin/review', 'Review work'], ['/admin/groups', 'Batch 1'],
-    ['/admin/schedule', 'Schedule something'], ['/admin/standups', 'Daily stand-ups'], ['/admin/chat', 'Chat'],
+    ['/admin/schedule', 'Schedule something'], ['/admin/jobs', 'Remote Jobs'], ['/admin/chat', 'Chat'],
     ['/admin/announcements', 'Welcome to the programme'], ['/admin/mentors', 'Riya Kulkarni'], ['/admin/settings', 'Roles on the application form'],
   ]
   for (const [path, text] of cases) {

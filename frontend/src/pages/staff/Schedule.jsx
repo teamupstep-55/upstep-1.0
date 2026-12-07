@@ -7,7 +7,7 @@ import { Err, Field, Modal, PageHead, useAction, useFetch } from '../../componen
 
 const PRESETS = [
   ['class', 'Coding', 'Coding class'], ['class', 'Soft skills', 'Soft-skills class'], ['mock_interview', 'Interview prep', 'Mock interview'],
-  ['class', 'Resume', 'Resume building'], ['standup', '', 'Daily stand-up'],
+  ['class', 'Resume', 'Resume building'],
 ]
 
 function NewEvent({ onClose, onDone }) {
@@ -22,7 +22,7 @@ function NewEvent({ onClose, onDone }) {
   const [sid, setSid] = useState('')
   const { busy, error, run } = useAction()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const preset = (p) => setF({ ...f, kind: p[0], category: p[1], title: p[2], recurrence: p[0] === 'standup' ? 'weekdays' : 'none', ends_at: '' })
+  const preset = (p) => setF({ ...f, kind: p[0], category: p[1], title: p[2], recurrence: 'none', ends_at: '' })
   const save = async (e) => {
     e.preventDefault()
     const audience = aud === 'all' ? { type: 'all' } : aud === 'group' ? { type: 'group', group_id: Number(gid) } : { type: 'student', student_id: Number(sid) }

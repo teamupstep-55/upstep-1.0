@@ -40,14 +40,13 @@ def load():
     db.run("""update task_assignments set status='submitted', submission_text='Here is my portfolio', submission_link='https://example.com',
               submitted_at=now() where task_id=(select min(id)+1 from tasks) and student_id = any(%s)""", (ids[:2],))
     first = datetime.combine(d - timedelta(days=9), time(10, 0), tzinfo=tz)
-    for title, kind, cat, st, rec in [("Daily stand-up", "standup", None, first, "weekdays"),
-                                      ("Python for beginners", "class", "Coding", first.replace(hour=11), "weekly"),
+    for title, kind, cat, st, rec in [("Python for beginners", "class", "Coding", first.replace(hour=11), "weekly"),
                                       ("Communication skills workshop", "workshop", "Soft skills", datetime.combine(d + timedelta(days=2), time(15, 0), tzinfo=tz), "none"),
                                       ("Resume building session", "class", "Resume", datetime.combine(d + timedelta(days=5), time(16, 0), tzinfo=tz), "none"),
                                       ("Mock interview round 1", "mock_interview", "Interview prep", datetime.combine(d + timedelta(days=8), time(11, 0), tzinfo=tz), "none")]:
         db.run("insert into events (title,kind,category,starts_at,ends_at,recurrence,created_by) values (%s,%s,%s,%s,%s,%s,%s)",
-               (title, kind, cat, st, st + timedelta(minutes=45 if kind == "standup" else 90), rec, mentor))
-    db.run("insert into announcements (title, body) values ('Welcome to the programme', 'Your first month is training. Check the calendar for classes and post your stand-up every morning.')")
+               (title, kind, cat, st, st + timedelta(minutes=90), rec, mentor))
+    db.run("insert into announcements (title, body) values ('Welcome to the programme', 'Your first month is training. Check the calendar for classes and weekly project updates.')")
     from services import apply_template, default_template_id
     apply_template(ids[5], default_template_id(), start)         # Meera gets the 30-day daily schedule (days 1-10 already unlocked)
     # a student who finished the programme 3 days ago with every task approved: the daily job will issue a certificate

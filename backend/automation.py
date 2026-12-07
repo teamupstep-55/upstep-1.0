@@ -374,19 +374,7 @@ def job_weekly_report(force=False):
 
 
 def job_standup_digests(force=False):
-    import ai
-    now = _now()
-    if not force and (now.weekday() >= 5 or now.hour < 11):
-        return 0
-    n = 0
-    for m in db.q("select id, name, email from users where role='mentor' and is_active"):
-        d = ai.standup_digest(m["id"], today())
-        if not d["students"]:
-            continue
-        if log_auto("standup_digest", f"Digest sent to {m['name']}", "mentor", m["id"], dedupe=f"digest:{m['id']}:{today()}"):
-            mailer.send_mail(m["email"], f"Stand-up digest – {today():%d %b}", ai.digest_text(d), low=True)
-            n += 1
-    return n
+    return 0
 
 
 # ===================================================================== runner
@@ -400,7 +388,7 @@ JOBS = [
     ("flush_email_queue", job_flush_email_queue), ("daily_task_emails", job_daily_task_emails), ("inactivity", job_inactivity),
     ("mark_incomplete", job_mark_incomplete), ("certificates", job_certificates), ("applicant_reminders", job_applicant_reminders),
     ("interview_reminders", job_interview_reminders), ("enquiry_followups", job_enquiry_followups), ("stale_fees", job_stale_fees),
-    ("ads", job_ads), ("ai_drafts", job_ai_drafts), ("standup_digests", job_standup_digests), ("weekly_report", job_weekly_report),
+    ("ads", job_ads), ("ai_drafts", job_ai_drafts), ("weekly_report", job_weekly_report),
 ]
 
 

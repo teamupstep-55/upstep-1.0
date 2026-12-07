@@ -613,9 +613,8 @@ def student_detail(sid):
         bad("Student not found.", 404)
     tasks = db.q("""select ta.id, ta.status, ta.points, ta.is_late, t.title, t.due_date, t.max_points
                     from task_assignments ta join tasks t on t.id=ta.task_id where ta.student_id=%s order by t.due_date desc""", (sid,))
-    stands = db.q("select day, yesterday, today, blockers from standups where student_id=%s order by day desc limit 7", (sid,))
     groups = db.q("select g.id, g.name from student_groups g join group_members m on m.group_id=g.id where m.student_id=%s", (sid,))
-    return jsonify(student=rows[0], tasks=tasks, standups=stands, groups=groups)
+    return jsonify(student=rows[0], tasks=tasks, standups=[], groups=groups)
 
 
 @bp.post("/students/<int:sid>/send-completion-form")
@@ -1075,17 +1074,6 @@ def post_announcement():
 def delete_announcement(aid):
     db.run("delete from announcements where id=%s", (aid,))
     return jsonify(ok=True)
-
-
-@bp.get("/standups")
-@auth("staff")
-def standups():
-    day = pick_date(request.args.get("day"), "Day", False) or today()
-    sql, args = staff_scope("u")
-    rows = db.q(f"""select u.id as student_id, u.name, s.yesterday, s.today, s.blockers, (s.id is not null) as posted
-                    from users u left join standups s on s.student_id=u.id and s.day=%s
-                    where u.role='student' and u.is_active {sql} order by posted desc, u.name""", (day,) + args)
-    return jsonify(day=day, standups=rows)
 
 
 SETTING_KEYS = ("company_name", "tagline", "contact_email", "company_address", "company_phone", "signatory_name", "signatory_title")

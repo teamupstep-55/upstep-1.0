@@ -186,17 +186,6 @@ create table if not exists messages (
 );
 create index if not exists messages_channel on messages (channel_id, id);
 
-create table if not exists standups (
-  id bigint generated always as identity primary key,
-  student_id bigint not null references users(id) on delete cascade,
-  day date not null,
-  yesterday text not null default '',
-  today text not null default '',
-  blockers text not null default '',
-  created_at timestamptz not null default now(),
-  unique (student_id, day)
-);
-
 create table if not exists announcements (
   id bigint generated always as identity primary key,
   title text not null,
@@ -231,7 +220,6 @@ alter table task_assignments enable row level security;
 alter table events enable row level security;
 alter table channels enable row level security;
 alter table messages enable row level security;
-alter table standups enable row level security;
 alter table announcements enable row level security;
 alter table outbox enable row level security;
 
@@ -772,3 +760,30 @@ create table if not exists intern_weekly_updates (
 );
 
 alter table intern_weekly_updates enable row level security;
+
+-- ===== Remote Jobs Board (Remotive/Arbeitnow cache + Admin curated LinkedIn/Google links) =====
+drop table if exists standups cascade;
+
+create table if not exists remote_jobs (
+  id bigserial primary key,
+  title text not null,
+  company text not null,
+  source text not null default 'remote',
+  category text not null default 'software',
+  job_type text not null default 'Remote',
+  location text not null default 'Remote',
+  apply_url text not null,
+  description text,
+  featured boolean not null default false,
+  is_active boolean not null default true,
+  external_id text,
+  fetched_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists ux_remote_jobs_source_ext
+  on remote_jobs(source, external_id) where external_id is not null;
+create index if not exists ix_remote_jobs_active
+  on remote_jobs(is_active, featured desc, fetched_at desc);
+
+alter table remote_jobs enable row level security;

@@ -41,10 +41,6 @@ export default function StudentDetail() {
             </div>
             <div>
               <div className="box"><h3>Groups</h3>{groups.length ? <div className="chips">{groups.map((g) => <span key={g.id} className="pchip">{g.name}</span>)}</div> : <p className="muted small">Not in any group.</p>}</div>
-              <div className="box"><h3>Recent stand-ups</h3>
-                {standups.length === 0 ? <p className="muted small">No stand-ups posted yet.</p> : <ul className="list">{standups.map((x) => (
-                  <li key={x.day} style={{ display: 'block' }}><div className="t">{fmtDay(x.day)}</div><p className="small" style={{ margin: '2px 0' }}>{x.today}</p>{x.blockers && <p className="small due-over" style={{ margin: 0 }}>Blocked: {x.blockers}</p>}</li>))}</ul>}
-              </div>
             </div>
           </div>
           {secret && <SecretModal title="Password reset" password={secret} note="Give this temporary password to the student." onClose={() => setSecret(null)} />}

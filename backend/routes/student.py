@@ -46,7 +46,7 @@ def dashboard():
     ann = db.q("select id, title, body, created_at from announcements order by id desc limit 3")
     groups = db.q("""select g.id, g.name, g.kind from student_groups g join group_members m on m.group_id=g.id
                      where m.student_id=%s order by g.id""", (u["id"],))
-    done_today = bool(db.one("select 1 from standups where student_id=%s and day=%s", (u["id"], today())))
+    done_today = False
     app_row = db.one(
         """select a.*, r.track from applications a left join open_roles r on r.title=a.role_applied
            where a.user_id=%s or a.applicant_user_id=%s order by a.id desc limit 1""",
@@ -224,19 +224,3 @@ def my_groups():
                                                     where m.group_id=%s order by u.name""", (gr["id"],))]
         out.append(gr)
     return jsonify(groups=out)
-
-
-@bp.route("/standup", methods=["GET", "POST"])
-@auth("student")
-def standup():
-    uid = g.user["id"]
-    if request.method == "POST":
-        b = request.get_json(silent=True) or {}
-        y, t, bl = text(b, "yesterday", 1500), text(b, "today", 1500), text(b, "blockers", 1500)
-        if not y and not t:
-            bad("Tell us what you did or what you plan to do today.")
-        db.run("""insert into standups (student_id, day, yesterday, today, blockers) values (%s,%s,%s,%s,%s)
-                  on conflict (student_id, day) do update set yesterday=excluded.yesterday, today=excluded.today, blockers=excluded.blockers""",
-               (uid, today(), y, t, bl))
-    rows = db.q("select day, yesterday, today, blockers from standups where student_id=%s order by day desc limit 10", (uid,))
-    return jsonify(standups=rows, today=today())

@@ -43,6 +43,7 @@ def ensure_schema(app):
         db.one("select timeline_months, mcq_stage, applicant_user_id, completed_at, project_repo_url, mentor_id from applications limit 1")
         db.one("select application_id from intern_daily_logs limit 1")
         db.one("select application_id from intern_weekly_updates limit 1")
+        db.one("select id from remote_jobs limit 1")
         if (db.one("select count(*) c from mcq_questions")["c"] == 0
                 or db.one("select count(*) c from mcq_questions where topic='python_basics'")["c"] < 60
                 or db.one("select count(*) c from mcq_questions where topic='fullstack'")["c"] < 40):
@@ -51,7 +52,7 @@ def ensure_schema(app):
         return
     except Exception as e:                                      # noqa: BLE001
         app.logger.warning("Database schema is behind (%s). Applying migrations.", e)
-    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql", "migration_intern_dashboard.sql"):
+    for name in ("migration_intern_test.sql", "migration_intern_login.sql", "migration_intern_flow.sql", "migration_intern_dashboard.sql", "migration_jobs_and_cleanup.sql"):
         try:
             db.apply_sql_file(os.path.join(HERE, "..", "supabase", name))
             app.logger.info("Applied %s", name)
@@ -125,9 +126,9 @@ def create_app(test_config=None):
     origins = [o.strip() for o in env("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
     CORS(app, resources={r"/api/*": {"origins": origins}}, allow_headers=["Authorization", "Content-Type"])
 
-    from routes import (ads, applicant, auth_routes, automation_routes, certs, chat, classes, classes_admin, common, cron, intern_admin, legal, mcq,
+    from routes import (ads, applicant, auth_routes, automation_routes, certs, chat, classes, classes_admin, common, cron, intern_admin, jobs, legal, mcq,
                         payments, public, staff, student)
-    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, applicant, mcq, intern_admin, payments, certs, ads, automation_routes, cron):
+    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, applicant, mcq, intern_admin, jobs, payments, certs, ads, automation_routes, cron):
         app.register_blueprint(mod.bp)
     import seo
     app.register_blueprint(seo.bp)                              # last: its catch-all serves the React app
