@@ -979,3 +979,63 @@ def test_sync_role_tasks_for_existing_student():
     assert "Mini-Project 1" in inserted[0][2]
     assert "Interview Questions from this Task:" in inserted[0][2]
     assert "Capstone" in inserted[-1][1]
+
+
+def test_jake_resume_pdf_science_and_commerce_plus_no_html_flash(monkeypatch):
+    from routes import resume
+    from pypdf import PdfReader
+    import io, seo
+
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY="test-secret", FRONTEND_DIST=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "frontend", "dist"), SERVER_NAME="upstep.test")
+    app.register_blueprint(resume.bp)
+
+    c = app.test_client()
+    r_sci = c.post("/api/resume/generate", json={
+        "category": "cs",
+        "role": "Full Stack Developer",
+        "name": "Aarav Sharma",
+        "location": "Pune, Maharashtra",
+        "email": "aarav@gmail.com",
+        "phone": "9876543210",
+        "linkedin": "linkedin.com/in/aarav",
+        "github": "github.com/aarav",
+        "coursework": "Data Structures, DBMS, Algorithms, Operating Systems",
+        "education_items": [{"school": "COEP Pune", "duration": "2022 - 2026", "degree": "B.Tech CS", "location": "Pune"}],
+        "project_items": [{"title": "UpStep Tracker", "stack": "React, Python", "date": "Nov 2026", "bullets": "- Built full stack API"}],
+        "skills": "Python, SQL, React",
+        "skills_frameworks": "Flask, PostgreSQL",
+        "skills_tools": "VS Code, GitHub",
+        "experience_items": [{"company": "Acme", "duration": "May 2026", "role": "Intern", "location": "Remote", "bullets": "- Built API"}],
+        "leadership_items": [{"org": "Coding Club", "duration": "2025", "title": "Lead", "location": "COEP", "bullets": "- Mentored 30 peers"}],
+    })
+    assert r_sci.status_code == 200 and r_sci.data.startswith(b"%PDF-")
+    txt_sci = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r_sci.data)).pages)
+    assert "TECHNICAL SKILLS" in txt_sci
+    assert "RELEVANT COURSEWORK" in txt_sci
+    assert "COEP Pune" in txt_sci
+
+    r_com = c.post("/api/resume/generate", json={
+        "category": "commerce",
+        "role": "Commerce Intern",
+        "name": "Riya Joshi",
+        "location": "Pune, India",
+        "email": "riya@gmail.com",
+        "phone": "9876543210",
+        "education_items": [{"school": "BMCC Pune", "duration": "2023 - 2026", "degree": "B.Com", "location": "Pune"}],
+        "project_items": [{"title": "GST Workbook", "stack": "Excel, Tally", "date": "Oct 2026", "bullets": "- Built monthly reconciliation sheet"}],
+        "skills": "Accounting, Financial Analysis",
+    })
+    assert r_com.status_code == 200
+    txt_com = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r_com.data)).pages)
+    assert "SKILLS & TOOLS" in txt_com
+
+    # Also verify seo.py leaves <div id="root"></div> empty (no 1-second unstyled HTML flash)
+    monkeypatch.setattr(seo, "_city", lambda: "Pune")
+    monkeypatch.setattr(seo.services, "company", lambda: "UpStep")
+    monkeypatch.setattr(seo.services, "site_url", lambda: "https://upstep.test")
+    with app.app_context():
+        res_home = seo.render_for("/")
+        res_jobs = seo.render_for("/jobs")
+    assert res_home is not None and b'<div id="root"></div>' in res_home.data
+    assert res_jobs is not None and b'<div id="root"></div>' in res_jobs.data

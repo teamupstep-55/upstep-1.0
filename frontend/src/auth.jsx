@@ -20,6 +20,13 @@ export function AuthProvider({ children }) {
       setSite({ ...d.settings, roles: d.roles, role_tracks: d.role_tracks || [], payments_enabled: d.payments_enabled })
     }).catch(() => { if (triesLeft > 0) setTimeout(() => loadInfo(triesLeft - 1), 2500) })
     loadInfo(3)
+    try {
+      if (!sessionStorage.getItem('upstep_jobs_cache_v1')) {
+        api('/jobs').then((d) => {
+          try { sessionStorage.setItem('upstep_jobs_cache_v1', JSON.stringify(d.jobs || [])) } catch { /* ignore */ }
+        }).catch(() => {})
+      }
+    } catch { /* ignore */ }
     const t = tokenStore.get()
     if (!t) { setReady(true); return }
     try { if (!sessionStorage.getItem('sp_token')) sessionStorage.setItem('sp_token', t) } catch { /* private mode */ }

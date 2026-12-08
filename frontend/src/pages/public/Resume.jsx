@@ -4,20 +4,28 @@ import { api } from '../../api'
 import { usePageTitle } from '../../components/Public'
 import { UxPage } from '../../components/UxShell'
 
+const EMPTY_EDU = { school: '', duration: '', degree: '', location: '' }
+const EMPTY_PROJ = { title: '', stack: '', date: '', bullets: '' }
+const EMPTY_EXP = { company: '', duration: '', role: '', location: '', bullets: '' }
+const EMPTY_LEAD = { org: '', duration: '', title: '', location: '', bullets: '' }
+
 const INITIAL_FORM = {
+  category: 'cs',
+  role: 'Full Stack Developer',
   name: '',
+  location: '',
   email: '',
   phone: '',
-  location: '',
-  role: 'Full Stack Developer',
   linkedin: '',
   github: '',
-  summary: '',
+  education_items: [{ ...EMPTY_EDU }],
+  project_items: [{ ...EMPTY_PROJ }],
   skills: '',
-  projects: '',
-  experience: '',
-  education: '',
-  certifications: '',
+  skills_frameworks: '',
+  skills_tools: '',
+  coursework: '',
+  experience_items: [],
+  leadership_items: [],
 }
 
 export default function Resume() {
@@ -37,15 +45,23 @@ export default function Resume() {
     api('/resume/roles')
       .then((d) => {
         if (!alive) return
-        const list = d.roles || []
-        setRoles(list)
-        if (list.length && !list.some((r) => r.title === form.role)) {
-          setForm((prev) => ({ ...prev, role: list[0].title }))
-        }
+        setRoles(d.roles || [])
       })
       .catch(() => {})
     return () => { alive = false }
   }, [])
+
+  const visibleRoles = useMemo(() => {
+    if (!roles.length) return []
+    const match = roles.filter((r) => (r.track || 'cs') === form.category)
+    return match.length ? match : roles
+  }, [roles, form.category])
+
+  useEffect(() => {
+    if (visibleRoles.length && !visibleRoles.some((r) => r.title === form.role)) {
+      setForm((prev) => ({ ...prev, role: visibleRoles[0].title }))
+    }
+  }, [visibleRoles, form.role])
 
   const selectedKeywords = useMemo(() => {
     const hit = roles.find((r) => r.title === form.role)
@@ -54,12 +70,40 @@ export default function Resume() {
 
   const setField = (k) => (e) => setForm((prev) => ({ ...prev, [k]: e.target.value }))
 
+  const updateList = (listKey, idx, key, val) => {
+    setForm((prev) => {
+      const next = prev[listKey].map((item, i) => (i === idx ? { ...item, [key]: val } : item))
+      return { ...prev, [listKey]: next }
+    })
+  }
+  const addList = (listKey, template) => {
+    setForm((prev) => ({ ...prev, [listKey]: [...prev[listKey], { ...template }] }))
+  }
+  const removeList = (listKey, idx) => {
+    setForm((prev) => ({ ...prev, [listKey]: prev[listKey].filter((_, i) => i !== idx) }))
+  }
+
   const addSkill = (kw) => {
     setForm((prev) => {
       const existing = prev.skills.split(',').map((s) => s.trim()).filter(Boolean)
       if (existing.some((s) => s.toLowerCase() === kw.toLowerCase())) return prev
       return { ...prev, skills: [...existing, kw].join(', ') }
     })
+  }
+
+  const validateCompulsory = () => {
+    if (!form.name.trim()) return 'Enter your Full Name (required).'
+    if (!form.location.trim()) return 'Enter your City / Location (required).'
+    if (!form.email.trim()) return 'Enter your Email (required).'
+    if (!form.phone.trim()) return 'Enter your Phone number (required).'
+    const hasEdu = form.education_items.some((e) => e.school.trim() && e.degree.trim())
+    if (!hasEdu) return 'Add at least 1 Education entry (College/University and Degree).'
+    const hasProj = form.project_items.some((p) => p.title.trim() && p.bullets.trim())
+    if (!hasProj) return 'Add at least 1 Project with its title and bullet description.'
+    if (!form.skills.trim() && !form.skills_frameworks.trim() && !form.skills_tools.trim()) {
+      return form.category === 'cs' ? 'Add your Technical Skills (required).' : 'Add your Skills (required).'
+    }
+    return ''
   }
 
   const runCheck = async (e) => {
@@ -87,8 +131,9 @@ export default function Resume() {
 
   const downloadPdf = async () => {
     setError('')
-    if (!form.name.trim() || !form.email.trim()) {
-      setError('Enter your Full Name and Email in the builder before generating a PDF.')
+    const bad = validateCompulsory()
+    if (bad) {
+      setError(bad)
       return
     }
     setPdfBusy(true)
@@ -111,19 +156,20 @@ export default function Resume() {
   }
 
   const scoreTone = !result ? '' : result.score >= 75 ? 'ok' : result.score >= 45 ? 'mid' : 'low'
+  const isSci = form.category === 'cs'
 
   return (
     <UxPage>
       <section aria-label="Resume Builder and Keyword Checker">
-        <span className="pill"><i />ATS Keyword Checker &amp; PDF Generator</span>
+        <span className="pill"><i />Jake&apos;s ATS Template · Science &amp; Commerce</span>
         <h1 className="ux-h1">Build &amp; check your <span>resume</span></h1>
         <p className="ux-lead">
-          Score your resume against the exact skills and keywords needed for {roles.length || 'our'} open roles on UpStep, fix missing keywords, and download an ATS-friendly PDF.
+          Score your resume against the exact skills needed on UpStep, fill your compulsory Science or Commerce details plus optional sections, and download a crisp Jake&apos;s Resume PDF.
         </p>
 
         <div className="ux-chips" style={{ marginTop: 18 }}>
           <button type="button" className={`ux-chip ${mode === 'builder' ? 'on' : ''}`} onClick={() => { setMode('builder'); setError('') }}>
-            Create &amp; Generate Resume
+            Create &amp; Generate PDF (Jake Template)
           </button>
           <button type="button" className={`ux-chip ${mode === 'upload' ? 'on' : ''}`} onClick={() => { setMode('upload'); setError('') }}>
             Check Existing PDF / Text
@@ -131,14 +177,27 @@ export default function Resume() {
         </div>
 
         <div className="ux-res-layout">
-          <form className="ux-card ux-res-form" onSubmit={runCheck}>
-            <div className="ux-res-role">
-              <label htmlFor="res-role"><b>Target role on UpStep</b></label>
-              <select id="res-role" className="ux-input" value={form.role} onChange={setField('role')}>
-                {(roles.length ? roles : [{ title: form.role }]).map((r) => (
-                  <option key={r.title} value={r.title}>{r.title}</option>
-                ))}
-              </select>
+          <form className="ux-card ux-res-form" onSubmit={runCheck} noValidate>
+            <div className="ux-res-grid2" style={{ marginBottom: 12 }}>
+              <div className="ux-res-field" style={{ marginBottom: 0 }}>
+                <label>Category *</label>
+                <div className="ux-chips" style={{ margin: 0 }}>
+                  <button type="button" className={`ux-chip ${isSci ? 'on' : ''}`} onClick={() => setForm((p) => ({ ...p, category: 'cs' }))}>
+                    Science / Tech
+                  </button>
+                  <button type="button" className={`ux-chip ${!isSci ? 'on' : ''}`} onClick={() => setForm((p) => ({ ...p, category: 'commerce' }))}>
+                    Commerce
+                  </button>
+                </div>
+              </div>
+              <div className="ux-res-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="res-role">Target role on UpStep *</label>
+                <select id="res-role" className="ux-input" value={form.role} onChange={setField('role')}>
+                  {(visibleRoles.length ? visibleRoles : [{ title: form.role }]).map((r) => (
+                    <option key={r.title} value={r.title}>{r.title}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {mode === 'upload' ? (
@@ -154,44 +213,75 @@ export default function Resume() {
               </>
             ) : (
               <>
+                <h3 className="ux-res-subhead">Compulsory Details</h3>
                 <div className="ux-res-grid2">
                   <div className="ux-res-field">
                     <label htmlFor="res-name">Full name *</label>
-                    <input id="res-name" className="ux-input" required value={form.name} onChange={setField('name')} placeholder="Aarav Sharma" />
+                    <input id="res-name" className="ux-input" value={form.name} onChange={setField('name')} placeholder="Aarav Sharma" />
+                  </div>
+                  <div className="ux-res-field">
+                    <label htmlFor="res-loc">City / State *</label>
+                    <input id="res-loc" className="ux-input" value={form.location} onChange={setField('location')} placeholder="Pune, Maharashtra" />
                   </div>
                   <div className="ux-res-field">
                     <label htmlFor="res-email">Email *</label>
-                    <input id="res-email" type="email" className="ux-input" required value={form.email} onChange={setField('email')} placeholder="aarav@example.com" />
+                    <input id="res-email" type="email" className="ux-input" value={form.email} onChange={setField('email')} placeholder="aarav@gmail.com" />
                   </div>
                   <div className="ux-res-field">
-                    <label htmlFor="res-phone">Phone</label>
+                    <label htmlFor="res-phone">Phone *</label>
                     <input id="res-phone" className="ux-input" value={form.phone} onChange={setField('phone')} placeholder="+91 98765 43210" />
                   </div>
-                  <div className="ux-res-field">
-                    <label htmlFor="res-loc">City / Location</label>
-                    <input id="res-loc" className="ux-input" value={form.location} onChange={setField('location')} placeholder="Pune, India" />
-                  </div>
-                  <div className="ux-res-field">
-                    <label htmlFor="res-gh">GitHub URL</label>
-                    <input id="res-gh" className="ux-input" value={form.github} onChange={setField('github')} placeholder="https://github.com/username" />
-                  </div>
-                  <div className="ux-res-field">
-                    <label htmlFor="res-li">LinkedIn URL</label>
-                    <input id="res-li" className="ux-input" value={form.linkedin} onChange={setField('linkedin')} placeholder="https://linkedin.com/in/username" />
-                  </div>
                 </div>
 
-                <div className="ux-res-field">
-                  <label htmlFor="res-sum">Professional summary</label>
-                  <textarea id="res-sum" className="ux-input" rows={2} value={form.summary} onChange={setField('summary')} placeholder="Final-year CS student skilled in React, Python, and REST APIs..." />
+                {/* Compulsory Education */}
+                <div className="ux-res-group">
+                  <div className="ux-res-ghead">
+                    <b>Education *</b>
+                    <button type="button" className="ux-kw-btn" onClick={() => addList('education_items', EMPTY_EDU)}>+ Add education</button>
+                  </div>
+                  {form.education_items.map((ed, i) => (
+                    <div key={i} className="ux-res-box">
+                      <div className="ux-res-grid2">
+                        <input className="ux-input" placeholder="University / College *" value={ed.school} onChange={(e) => updateList('education_items', i, 'school', e.target.value)} />
+                        <input className="ux-input" placeholder="Dates (e.g. Aug 2022 – May 2026)" value={ed.duration} onChange={(e) => updateList('education_items', i, 'duration', e.target.value)} />
+                        <input className="ux-input" placeholder={isSci ? 'Degree (e.g. B.Tech in Computer Science) *' : 'Degree (e.g. B.Com / BBA Finance) *'} value={ed.degree} onChange={(e) => updateList('education_items', i, 'degree', e.target.value)} />
+                        <input className="ux-input" placeholder="City, State" value={ed.location} onChange={(e) => updateList('education_items', i, 'location', e.target.value)} />
+                      </div>
+                      {form.education_items.length > 1 && (
+                        <button type="button" className="ux-res-del" onClick={() => removeList('education_items', i)}>Remove</button>
+                      )}
+                    </div>
+                  ))}
                 </div>
 
+                {/* Compulsory Projects */}
+                <div className="ux-res-group">
+                  <div className="ux-res-ghead">
+                    <b>Projects *</b>
+                    <button type="button" className="ux-kw-btn" onClick={() => addList('project_items', EMPTY_PROJ)}>+ Add project</button>
+                  </div>
+                  {form.project_items.map((pr, i) => (
+                    <div key={i} className="ux-res-box">
+                      <div className="ux-res-grid2" style={{ marginBottom: 8 }}>
+                        <input className="ux-input" placeholder="Project title *" value={pr.title} onChange={(e) => updateList('project_items', i, 'title', e.target.value)} />
+                        <input className="ux-input" placeholder={isSci ? 'Tech stack (Python, React, PostgreSQL)' : 'Tools used (Excel, Tally, GA4)'} value={pr.stack} onChange={(e) => updateList('project_items', i, 'stack', e.target.value)} />
+                      </div>
+                      <input className="ux-input" style={{ marginBottom: 8 }} placeholder="Month / Year (e.g. Nov 2026)" value={pr.date} onChange={(e) => updateList('project_items', i, 'date', e.target.value)} />
+                      <textarea className="ux-input" rows={3} placeholder="One bullet per line (start with action verbs: Built, Analyzed, Deployed...)" value={pr.bullets} onChange={(e) => updateList('project_items', i, 'bullets', e.target.value)} />
+                      {form.project_items.length > 1 && (
+                        <button type="button" className="ux-res-del" onClick={() => removeList('project_items', i)}>Remove</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Compulsory Skills (Science vs Commerce) */}
                 <div className="ux-res-field">
-                  <label htmlFor="res-skills">Skills (comma-separated)</label>
-                  <textarea id="res-skills" className="ux-input" rows={2} value={form.skills} onChange={setField('skills')} placeholder="React, JavaScript, Python, SQL, Git, GitHub" />
+                  <label htmlFor="res-skills">{isSci ? 'Technical Skills — Languages & Core *' : 'Skills — Core Commerce Skills *'}</label>
+                  <input id="res-skills" className="ux-input" value={form.skills} onChange={setField('skills')} placeholder={isSci ? 'Python, JavaScript, SQL, HTML/CSS' : 'Financial Analysis, Accounting, SEO, Communication'} />
                   {selectedKeywords.length > 0 && (
                     <div className="ux-res-kwrow">
-                      <small>Recommended for {form.role} (click to add):</small>
+                      <small>Site keywords for {form.role} (click to add):</small>
                       <div className="ux-res-kws">
                         {selectedKeywords.map((kw) => (
                           <button key={kw} type="button" className="ux-kw-btn" onClick={() => addSkill(kw)}>+ {kw}</button>
@@ -201,26 +291,78 @@ export default function Resume() {
                   )}
                 </div>
 
-                <div className="ux-res-field">
-                  <label htmlFor="res-proj">Projects (one bullet per line)</label>
-                  <textarea id="res-proj" className="ux-input" rows={4} value={form.projects} onChange={setField('projects')} placeholder="- Built a full-stack task tracker with React, Python Flask, and PostgreSQL&#10;- Deployed REST API with JWT authentication and automated pytest suite" />
-                </div>
-
-                <div className="ux-res-field">
-                  <label htmlFor="res-exp">Experience / Internships</label>
-                  <textarea id="res-exp" className="ux-input" rows={3} value={form.experience} onChange={setField('experience')} placeholder="- Web Development Intern at XYZ (May 2026 - Jul 2026): Implemented responsive UI components" />
-                </div>
-
                 <div className="ux-res-grid2">
                   <div className="ux-res-field">
-                    <label htmlFor="res-edu">Education</label>
-                    <textarea id="res-edu" className="ux-input" rows={2} value={form.education} onChange={setField('education')} placeholder="B.Tech in Computer Science, COEP (2023 - 2027)" />
+                    <label htmlFor="res-fw">{isSci ? 'Technologies / Frameworks *' : 'Domain Expertise *'}</label>
+                    <input id="res-fw" className="ux-input" value={form.skills_frameworks} onChange={setField('skills_frameworks')} placeholder={isSci ? 'React, Flask, Node.js, PostgreSQL' : 'GST Filing, Budgeting, Digital Campaigns, HR Ops'} />
                   </div>
                   <div className="ux-res-field">
-                    <label htmlFor="res-cert">Certifications</label>
-                    <textarea id="res-cert" className="ux-input" rows={2} value={form.certifications} onChange={setField('certifications')} placeholder="SQL & Python Foundations" />
+                    <label htmlFor="res-tools">{isSci ? 'Developer Tools *' : 'Software & Tools *'}</label>
+                    <input id="res-tools" className="ux-input" value={form.skills_tools} onChange={setField('skills_tools')} placeholder={isSci ? 'VS Code, Git, GitHub, Docker' : 'MS Excel, Tally Prime, PowerPoint, Google Analytics'} />
                   </div>
                 </div>
+
+                {/* Optional Sections */}
+                <details className="ux-res-opt" style={{ marginTop: 8 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 700, padding: '8px 0' }}>
+                    Optional Sections (Links, Relevant Coursework, Experience, Leadership)
+                  </summary>
+                  <div style={{ display: 'grid', gap: 12, marginTop: 8 }}>
+                    <div className="ux-res-grid2">
+                      <div className="ux-res-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="res-li">LinkedIn URL (Optional)</label>
+                        <input id="res-li" className="ux-input" value={form.linkedin} onChange={setField('linkedin')} placeholder="linkedin.com/in/username" />
+                      </div>
+                      <div className="ux-res-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="res-gh">GitHub / Portfolio URL (Optional)</label>
+                        <input id="res-gh" className="ux-input" value={form.github} onChange={setField('github')} placeholder="github.com/username" />
+                      </div>
+                    </div>
+
+                    <div className="ux-res-field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="res-cw">Relevant Coursework (Optional, comma-separated for 4-column Jake grid)</label>
+                      <input id="res-cw" className="ux-input" value={form.coursework} onChange={setField('coursework')} placeholder={isSci ? 'Data Structures, DBMS, Algorithms, Operating Systems' : 'Financial Accounting, Business Statistics, Marketing Management, Taxation'} />
+                    </div>
+
+                    <div className="ux-res-group" style={{ marginBottom: 0 }}>
+                      <div className="ux-res-ghead">
+                        <b>Experience / Internships (Optional)</b>
+                        <button type="button" className="ux-kw-btn" onClick={() => addList('experience_items', EMPTY_EXP)}>+ Add experience</button>
+                      </div>
+                      {form.experience_items.map((ex, i) => (
+                        <div key={i} className="ux-res-box">
+                          <div className="ux-res-grid2" style={{ marginBottom: 8 }}>
+                            <input className="ux-input" placeholder="Company name" value={ex.company} onChange={(e) => updateList('experience_items', i, 'company', e.target.value)} />
+                            <input className="ux-input" placeholder="Duration (May 2026 – Jul 2026)" value={ex.duration} onChange={(e) => updateList('experience_items', i, 'duration', e.target.value)} />
+                            <input className="ux-input" placeholder="Role title" value={ex.role} onChange={(e) => updateList('experience_items', i, 'role', e.target.value)} />
+                            <input className="ux-input" placeholder="City, State" value={ex.location} onChange={(e) => updateList('experience_items', i, 'location', e.target.value)} />
+                          </div>
+                          <textarea className="ux-input" rows={3} placeholder="Key achievements (one bullet per line)..." value={ex.bullets} onChange={(e) => updateList('experience_items', i, 'bullets', e.target.value)} />
+                          <button type="button" className="ux-res-del" onClick={() => removeList('experience_items', i)}>Remove</button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="ux-res-group" style={{ marginBottom: 0 }}>
+                      <div className="ux-res-ghead">
+                        <b>Leadership / Extracurricular &amp; Certifications (Optional)</b>
+                        <button type="button" className="ux-kw-btn" onClick={() => addList('leadership_items', EMPTY_LEAD)}>+ Add activity</button>
+                      </div>
+                      {form.leadership_items.map((ld, i) => (
+                        <div key={i} className="ux-res-box">
+                          <div className="ux-res-grid2" style={{ marginBottom: 8 }}>
+                            <input className="ux-input" placeholder="Organization / Club" value={ld.org} onChange={(e) => updateList('leadership_items', i, 'org', e.target.value)} />
+                            <input className="ux-input" placeholder="Duration" value={ld.duration} onChange={(e) => updateList('leadership_items', i, 'duration', e.target.value)} />
+                            <input className="ux-input" placeholder="Role / Achievement" value={ld.title} onChange={(e) => updateList('leadership_items', i, 'title', e.target.value)} />
+                            <input className="ux-input" placeholder="College / City" value={ld.location} onChange={(e) => updateList('leadership_items', i, 'location', e.target.value)} />
+                          </div>
+                          <textarea className="ux-input" rows={2} placeholder="Impact bullets..." value={ld.bullets} onChange={(e) => updateList('leadership_items', i, 'bullets', e.target.value)} />
+                          <button type="button" className="ux-res-del" onClick={() => removeList('leadership_items', i)}>Remove</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </details>
               </>
             )}
 
@@ -232,7 +374,7 @@ export default function Resume() {
               </button>
               {mode === 'builder' && (
                 <button type="button" className="gz-btn ghost" disabled={pdfBusy} onClick={downloadPdf}>
-                  {pdfBusy ? 'Generating PDF…' : 'Generate & Download PDF'}
+                  {pdfBusy ? 'Generating PDF…' : 'Generate Jake PDF'}
                 </button>
               )}
               <Link className="gz-btn ghost" to="/apply">Apply on UpStep →</Link>
@@ -243,12 +385,12 @@ export default function Resume() {
             {!result ? (
               <div className="ux-res-empty">
                 <h3>Ready to check</h3>
-                <p>Fill in your resume or upload a PDF, choose your target role, and click <b>Check Resume Score</b> to see how well your keywords match UpStep&apos;s screening.</p>
+                <p>Fill your compulsory details (or upload an existing PDF), choose <b>{form.role}</b>, and click <b>Check Resume Score</b> to match your keywords against UpStep&apos;s screening.</p>
                 {selectedKeywords.length > 0 && (
                   <div style={{ marginTop: 12 }}>
                     <small><b>Top keywords for {form.role}:</b></small>
                     <div className="ux-res-kws" style={{ marginTop: 6 }}>
-                      {selectedKeywords.slice(0, 10).map((kw) => <span key={kw} className="ux-kw-tag">{kw}</span>)}
+                      {selectedKeywords.slice(0, 12).map((kw) => <span key={kw} className="ux-kw-tag">{kw}</span>)}
                     </div>
                   </div>
                 )}

@@ -2,10 +2,11 @@
 from datetime import datetime, timedelta, timezone
 import json
 import re
+import threading
 import urllib.error
 import urllib.request
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 import db
 from security import auth, bad, text
@@ -245,16 +246,29 @@ def public_jobs():
 
     last = db.one("select max(fetched_at) as m from remote_jobs where external_id is not null")
     stale = (not last or not last["m"] or last["m"] < datetime.now(timezone.utc) - timedelta(hours=6))
-    if stale:
-        try:
-            sync_remote_jobs()
-        except Exception:
-            pass
-
     rows = db.q(
         """select id, title, company, source, category, job_type, location, apply_url, description, featured, fetched_at
            from remote_jobs where is_active order by featured desc, id desc limit 120"""
     ) or []
+    if stale:
+        if not rows:
+            try:
+                sync_remote_jobs()
+                rows = db.q(
+                    """select id, title, company, source, category, job_type, location, apply_url, description, featured, fetched_at
+                       from remote_jobs where is_active order by featured desc, id desc limit 120"""
+                ) or []
+            except Exception:
+                pass
+        else:
+            app_obj = current_app._get_current_object()
+            def _bg():
+                with app_obj.app_context():
+                    try:
+                        sync_remote_jobs()
+                    except Exception:
+                        pass
+            threading.Thread(target=_bg, daemon=True, name="jobs-refresh").start()
     if cat != "all":
         rows = [r for r in rows if r["category"] == cat]
     if src == "pune":

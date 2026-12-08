@@ -244,3 +244,16 @@ html[data-theme="dark"] .pub-shell .gz { --bg: #f6f8fd; --card: #ffffff; --ink: 
 .ux-res-checks li.ok span { color: #15803d; font-weight: 700; }
 .ux-res-checks li.miss span { color: #b45309; font-weight: 700; }
 .ux-res-tips li { color: var(--mute); line-height: 1.45; }
+
+.ux-job-skel { min-height: 170px; display: grid; gap: 12px; align-content: start; }
+.ux-job-skel i { display: block; border-radius: 8px; background: var(--line); height: 14px; animation: ux-pulse 1.2s ease-in-out infinite; }
+.ux-job-skel i.sk-sm { width: 42%; height: 12px; }
+.ux-job-skel i.sk-lg { width: 88%; height: 20px; }
+.ux-job-skel i.sk-md { width: 64%; }
+@keyframes ux-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+.ux-res-subhead { margin: 8px 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.ux-res-group { display: grid; gap: 8px; margin-bottom: 14px; }
+.ux-res-ghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.ux-res-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); }
+.ux-res-del { margin-top: 6px; border: 0; background: transparent; color: var(--red); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+.ux-res-opt { border-top: 1px solid var(--line); padding-top: 8px; }

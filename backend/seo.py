@@ -150,8 +150,6 @@ def render_for(path):
         return _page(title, desc, body, path, ld)
     if path == "/":
         base = services.site_url()
-        roles = db.q("select title from open_roles where active order by title") or []
-        role_li = "".join(f"<li>{E(r['title'])} Internship</li>" for r in roles)
         title = f"{co} | Online Internship, Real-Time Projects, Remote & Pune Jobs, Resume Checker"
         desc = (
             f"Apply for {co} online internships in Full Stack, Python, Frontend, Data Analyst, UI/UX, Digital Marketing & HR. "
@@ -171,29 +169,19 @@ def render_for(path):
             "description": desc,
             "sameAs": [base + "/jobs", base + "/resume", base + "/apply"],
         }
-        body = (
-            f"<main><h1>{E(co)} – Online Internship, Remote &amp; Pune Jobs, Resume Builder</h1>"
-            f"<p>{E(desc)}</p>"
-            f"<h2>Open Internship Tracks</h2><ul>{role_li}</ul>"
-            "<p><a href='/apply'>Apply for Internship</a> | <a href='/jobs'>Browse Remote &amp; Pune Jobs</a> | <a href='/resume'>Resume Builder &amp; ATS Keyword Checker</a></p></main>"
-        )
-        return _page(title, desc, body, path, ld, keywords=kw)
+        return _page(title, desc, "", path, ld, keywords=kw)
 
     if path == "/jobs":
-        jrows = db.q("select title, company, location, source from remote_jobs where is_active order by featured desc, id desc limit 25") or []
-        j_li = "".join(f"<li>{E(r['title'])} at {E(r['company'])} ({E(r['location'])})</li>" for r in jrows)
         title = f"Remote & Pune Jobs | {co}"
         desc = "Browse live auto-synced Remote and Pune-based tech, software, Python, React, Data, UI/UX, Marketing & HR jobs."
         kw = "remote jobs, pune jobs, pune it jobs, work from home jobs, remote software engineer jobs, fresher remote jobs"
-        body = f"<main><h1>Remote &amp; Pune Jobs</h1><p>{E(desc)}</p><ul>{j_li}</ul></main>"
-        return _page(title, desc, body, path, keywords=kw)
+        return _page(title, desc, "", path, keywords=kw)
 
     if path == "/resume":
         title = f"Free ATS Resume Builder & Keyword Checker | {co}"
         desc = "Create an ATS-friendly resume, check your resume score against UpStep internship keywords, add missing skills in 1 click, and download a clean PDF."
         kw = "resume builder, free resume PDF generator, ATS resume keyword checker, internship resume score, tech resume keywords"
-        body = f"<main><h1>Resume Builder &amp; Keyword Checker</h1><p>{E(desc)}</p></main>"
-        return _page(title, desc, body, path, keywords=kw)
+        return _page(title, desc, "", path, keywords=kw)
 
     static = {
         "/help": (
@@ -224,7 +212,7 @@ def render_for(path):
     }
     if path in static:
         t, d, kw = static[path]
-        return _page(t, d, f"<main><h1>{E(t)}</h1><p>{E(d)}</p></main>", path, keywords=kw)
+        return _page(t, d, "", path, keywords=kw)
     for slug, p in LEGAL_PATHS.items():
         if path == p:
             doc = services.latest_legal(slug)

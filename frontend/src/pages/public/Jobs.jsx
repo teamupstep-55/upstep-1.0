@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { usePageTitle } from '../../components/Public'
 import { UxPage } from '../../components/UxShell'
-import { Loading } from '../../components/ui'
 
 const CATEGORIES = [
   ['all', 'All remote', 'software engineer OR developer OR analyst OR designer OR marketing OR HR'],
@@ -27,22 +26,59 @@ const SOURCE_LABELS = {
   curated: 'Featured',
 }
 
+const CACHE_KEY = 'upstep_jobs_cache_v1'
+function readCachedJobs() {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export default function Jobs() {
   usePageTitle('Remote Jobs')
   const [cat, setCat] = useState('all')
   const [src, setSrc] = useState('all')
   const [q, setQ] = useState('')
-  const [state, setState] = useState({ loading: true, jobs: [], error: '' })
+  const [allJobs, setAllJobs] = useState(() => readCachedJobs())
+  const [fetching, setFetching] = useState(() => readCachedJobs().length === 0)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     let alive = true
-    setState((s) => ({ ...s, loading: true, error: '' }))
-    const qs = new URLSearchParams({ category: cat, source: src, ...(q.trim() ? { q: q.trim() } : {}) }).toString()
-    api(`/jobs?${qs}`)
-      .then((d) => alive && setState({ loading: false, jobs: d.jobs || [], error: '' }))
-      .catch((e) => alive && setState({ loading: false, jobs: [], error: e.message }))
+    api('/jobs')
+      .then((d) => {
+        if (!alive) return
+        const list = d.jobs || []
+        setAllJobs(list)
+        setError('')
+        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(list)) } catch { /* ignore */ }
+      })
+      .catch((e) => {
+        if (alive && !allJobs.length) setError(e.message)
+      })
+      .finally(() => {
+        if (alive) setFetching(false)
+      })
     return () => { alive = false }
-  }, [cat, src, q])
+  }, [])
+
+  const filtered = useMemo(() => {
+    const ql = q.trim().toLowerCase()
+    return allJobs.filter((j) => {
+      if (cat !== 'all' && j.category !== cat) return false
+      const loc = (j.location || '').toLowerCase()
+      const jt = (j.job_type || '').toLowerCase()
+      if (src === 'pune' && !(loc.includes('pune') || jt === 'pune')) return false
+      if (src === 'linkedin' && j.source !== 'linkedin') return false
+      if (src === 'google' && j.source !== 'google') return false
+      if (src === 'remote' && loc.includes('pune') && !loc.includes('remote')) return false
+      if (ql && !`${j.title} ${j.company} ${j.description || ''} ${j.location || ''}`.toLowerCase().includes(ql)) return false
+      return true
+    })
+  }, [allJobs, cat, src, q])
 
   const activeCat = CATEGORIES.find(([k]) => k === cat) || CATEGORIES[0]
   const queryText = encodeURIComponent(q.trim() || activeCat[2])
@@ -97,18 +133,26 @@ export default function Jobs() {
       </section>
 
       <section aria-label="Remote job listings" style={{ marginTop: 22 }}>
-        {state.loading ? <Loading /> : state.error ? (
-          <div className="gz-err">{state.error}</div>
-        ) : state.jobs.length === 0 ? (
+        {error ? (
+          <div className="gz-err">{error}</div>
+        ) : fetching && allJobs.length === 0 ? (
+          <div className="ux-jobs-grid" aria-hidden="true">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="ux-job-card ux-job-skel">
+                <i className="sk-sm" /><i className="sk-lg" /><i className="sk-md" />
+              </div>
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="gz-card">
-            <h3 style={{ margin: '0 0 6px' }}>No matching remote jobs cached yet</h3>
+            <h3 style={{ margin: '0 0 6px' }}>No matching remote jobs found</h3>
             <p className="ux-lead" style={{ fontSize: 14, margin: 0 }}>
-              Use the <b>LinkedIn Remote Jobs</b>, <b>LinkedIn Hiring Posts</b>, or <b>Google Careers Remote</b> buttons above to browse live remote openings for <b>{activeCat[1]}</b>.
+              Use the <b>LinkedIn Remote Jobs</b>, <b>LinkedIn Hiring Posts</b>, or <b>Google Careers Remote</b> buttons above to browse live openings for <b>{activeCat[1]}</b>.
             </p>
           </div>
         ) : (
           <div className="ux-jobs-grid">
-            {state.jobs.map((j) => (
+            {filtered.map((j) => (
               <article key={j.id} className={`ux-job-card ${j.featured ? 'feat' : ''}`}>
                 <div className="ux-rev-top">
                   <span className="ux-rev-tag">{SOURCE_LABELS[j.source] || 'Remote'}</span>
