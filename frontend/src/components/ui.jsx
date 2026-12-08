@@ -68,7 +68,12 @@ export function Field({ label, hint, children }) {
 export const Badge = ({ tone = '', children }) => <span className={`badge ${tone}`}>{children}</span>
 export const Err = ({ children }) => (children ? <div className="alert err" role="alert">{children}</div> : null)
 export const Empty = ({ title, children }) => <div className="empty"><b>{title}</b>{children}</div>
-export const Loading = () => <p className="muted" aria-live="polite">Loading…</p>
+const LOADER_CSS = `.us-load{position:fixed;inset:0;display:grid;place-items:center;background:#f7f9fe} .us-load div{position:relative;width:96px;height:96px;animation:us-spin 2s linear infinite} .us-load i{position:absolute;border-radius:50%;animation:us-pulse 1s ease-in-out infinite alternate} .us-load i:nth-child(1){width:42px;height:42px;left:27px;top:0;background:#4bd5f7} .us-load i:nth-child(2){width:46px;height:46px;left:4px;top:46px;background:#039acb;animation-delay:-.33s} .us-load i:nth-child(3){width:30px;height:30px;left:60px;top:48px;background:#18c1c1;animation-delay:-.66s} @keyframes us-spin{to{transform:rotate(360deg)}} @keyframes us-pulse{from{transform:scale(.65)}to{transform:scale(1.1)}}`
+export const Loading = () => (
+  <div className="us-load" role="status" aria-label="Loading">
+    <style>{LOADER_CSS}</style><div><i></i><i></i><i></i></div>
+  </div>
+)
 
 export function PageHead({ title, sub, children }) {
   return (
