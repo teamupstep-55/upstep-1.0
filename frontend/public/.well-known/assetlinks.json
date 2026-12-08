@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.upstep_1_0.twa",
+        "sha256_cert_fingerprints": ["5C:ED:23:2D:9F:81:F7:4E:F5:DB:B7:0C:AD:76:A1:1A:74:C1:26:A7:C0:08:E8:F8:6F:B3:2E:67:41:0F:E0:59"]
+      }
+    }]
