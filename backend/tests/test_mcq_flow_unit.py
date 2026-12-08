@@ -695,10 +695,10 @@ def test_remote_jobs_public_filters_and_admin_add(monkeypatch):
 
 def test_resume_roles_keyword_check_and_pdf_generation(monkeypatch):
     from routes import resume
-    from security import ApiError
+    from security import ApiError, make_token
 
     app = Flask(__name__)
-    app.config.update(SECRET_KEY="test-secret")
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, TZ=timezone.utc)
     app.register_blueprint(resume.bp)
 
     @app.errorhandler(ApiError)
@@ -713,6 +713,7 @@ def test_resume_roles_keyword_check_and_pdf_generation(monkeypatch):
     assert r_roles.json["roles"][0]["title"] == "Backend Developer (Python)"
     assert "python" in r_roles.json["roles"][0]["keywords"]
 
+    # Checking ATS score works without signing in
     r_chk = c.post("/api/resume/check", json={
         "role": "Backend Developer (Python)",
         "name": "Aarav Sharma",
@@ -720,21 +721,33 @@ def test_resume_roles_keyword_check_and_pdf_generation(monkeypatch):
         "phone": "9876543210",
         "github": "https://github.com/aarav",
         "skills": "Python, Flask, PostgreSQL, REST API, Git, GitHub",
-        "projects": "- Built an API service with pytest tests and JWT authentication",
+        "projects": "- Built an API service reducing latency by 40% with pytest tests and JWT authentication",
         "education": "B.Tech Computer Science, COEP",
     })
     assert r_chk.status_code == 200
     assert r_chk.json["score"] >= 60
+    assert "breakdown" in r_chk.json and len(r_chk.json["breakdown"]) == 5
     assert "python" in r_chk.json["matched_keywords"]
     assert "django" in r_chk.json["missing_keywords"]
 
-    r_pdf = c.post("/api/resume/generate", json={
-        "name": "Aarav Sharma",
-        "email": "aarav@example.com",
-        "role": "Backend Developer (Python)",
-        "skills": "Python, Flask, SQL",
-        "projects": "- Built REST APIs",
-    })
+    # Building/downloading PDF requires sign-in (401 without token)
+    assert c.post("/api/resume/generate", json={"name": "Aarav Sharma", "email": "aarav@example.com", "role": "Backend Developer (Python)"}).status_code == 401
+
+    monkeypatch.setattr("security.db.one", lambda sql, params=(): {"id": 77, "name": "Aarav Sharma", "role": "applicant", "is_active": True})
+    with app.app_context():
+        tok = make_token({"id": 77, "role": "applicant"})
+
+    r_pdf = c.post(
+        "/api/resume/generate",
+        json={
+            "name": "Aarav Sharma",
+            "email": "aarav@example.com",
+            "role": "Backend Developer (Python)",
+            "skills": "Python, Flask, SQL",
+            "projects": "- Built REST APIs",
+        },
+        headers={"Authorization": f"Bearer {tok}"},
+    )
     assert r_pdf.status_code == 200
     assert r_pdf.mimetype == "application/pdf"
     assert r_pdf.data.startswith(b"%PDF-")
@@ -983,12 +996,18 @@ def test_sync_role_tasks_for_existing_student():
 
 def test_jake_resume_pdf_science_and_commerce_plus_no_html_flash(monkeypatch):
     from routes import resume
+    from security import make_token
     from pypdf import PdfReader
     import io, seo
 
     app = Flask(__name__)
-    app.config.update(SECRET_KEY="test-secret", FRONTEND_DIST=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "frontend", "dist"), SERVER_NAME="upstep.test")
+    app.config.update(SECRET_KEY="test-secret", TOKEN_HOURS=12, TZ=timezone.utc, FRONTEND_DIST=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "frontend", "dist"), SERVER_NAME="upstep.test")
     app.register_blueprint(resume.bp)
+
+    monkeypatch.setattr("security.db.one", lambda sql, params=(): {"id": 77, "name": "Aarav", "role": "applicant", "is_active": True})
+    with app.app_context():
+        tok = make_token({"id": 77, "role": "applicant"})
+    hdr = {"Authorization": f"Bearer {tok}"}
 
     c = app.test_client()
     r_sci = c.post("/api/resume/generate", json={
@@ -1008,7 +1027,7 @@ def test_jake_resume_pdf_science_and_commerce_plus_no_html_flash(monkeypatch):
         "skills_tools": "VS Code, GitHub",
         "experience_items": [{"company": "Acme", "duration": "May 2026", "role": "Intern", "location": "Remote", "bullets": "- Built API"}],
         "leadership_items": [{"org": "Coding Club", "duration": "2025", "title": "Lead", "location": "COEP", "bullets": "- Mentored 30 peers"}],
-    })
+    }, headers=hdr)
     assert r_sci.status_code == 200 and r_sci.data.startswith(b"%PDF-")
     txt_sci = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r_sci.data)).pages)
     assert "TECHNICAL SKILLS" in txt_sci
@@ -1025,7 +1044,7 @@ def test_jake_resume_pdf_science_and_commerce_plus_no_html_flash(monkeypatch):
         "education_items": [{"school": "BMCC Pune", "duration": "2023 - 2026", "degree": "B.Com", "location": "Pune"}],
         "project_items": [{"title": "GST Workbook", "stack": "Excel, Tally", "date": "Oct 2026", "bullets": "- Built monthly reconciliation sheet"}],
         "skills": "Accounting, Financial Analysis",
-    })
+    }, headers=hdr)
     assert r_com.status_code == 200
     txt_com = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r_com.data)).pages)
     assert "SKILLS & TOOLS" in txt_com

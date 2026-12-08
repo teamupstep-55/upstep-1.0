@@ -257,3 +257,42 @@ html[data-theme="dark"] .pub-shell .gz { --bg: #f6f8fd; --card: #ffffff; --ink: 
 .ux-res-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); }
 .ux-res-del { margin-top: 6px; border: 0; background: transparent; color: var(--red); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
 .ux-res-opt { border-top: 1px solid var(--line); padding-top: 8px; }
+
+.ux-tabs-line { display: flex; gap: 24px; border-bottom: 1.5px solid var(--line); margin: 18px 0 4px; }
+.ux-tab-link { background: transparent; border: 0; border-bottom: 2.5px solid transparent; margin-bottom: -1.5px; padding: 10px 2px; font: inherit; font-weight: 600; font-size: 15px; color: var(--mute); cursor: pointer; transition: color .18s, border-color .18s; }
+.ux-tab-link:hover { color: var(--ink); }
+.ux-tab-link.on { color: var(--ink); border-bottom-color: var(--ink); }
+
+.ux-ats-hero { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.ux-ats-ring { position: relative; width: 112px; height: 112px; flex: none; }
+.ux-ats-ring-val { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ux-ats-ring-val b { font-size: 26px; line-height: 1; }
+.ux-ats-ring-val small { font-size: 11px; color: var(--mute); }
+.ux-ats-pot { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: #16a34a1a; color: #15803d; font-size: 12.5px; }
+
+.ux-ats-bars { display: grid; gap: 10px; }
+.ux-ats-bar-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+.ux-ats-track { height: 7px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.ux-ats-track i { display: block; height: 100%; border-radius: 999px; background: var(--acc); }
+
+.ux-ats-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .ux-ats-grid2 { grid-template-columns: 1fr; } }
+.ux-ats-box { border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.45; }
+.ux-ats-box h4 { margin: 0 0 6px; font-size: 13px; }
+.ux-ats-box ol, .ux-ats-box ul { margin: 0; padding-left: 16px; display: grid; gap: 5px; }
+.ux-ats-box.bad { background: #dc262612; border: 1px solid #dc262630; }
+.ux-ats-box.good { background: #16a34a12; border: 1px solid #16a34a30; }
+
+.ux-paper { background: #ffffff; color: #111827; padding: 22px 20px; border-radius: 8px; border: 1px solid #d1d5db; font-family: Georgia, "Times New Roman", serif; font-size: 11.5px; line-height: 1.38; box-shadow: 0 4px 16px -6px #0003; }
+.ux-paper .p-head { text-align: center; margin-bottom: 8px; }
+.ux-paper .p-head h3 { margin: 0; font-size: 17px; letter-spacing: .04em; color: #000; }
+.ux-paper .p-city { font-size: 11px; color: #1f2937; }
+.ux-paper .p-meta { font-size: 10.5px; color: #111827; margin-top: 2px; word-break: break-word; }
+.ux-paper .p-sec { margin-top: 9px; }
+.ux-paper .p-sec h4 { margin: 0 0 4px; font-size: 11px; letter-spacing: .05em; border-bottom: 1px solid #000; padding-bottom: 1px; color: #000; }
+.ux-paper .p-item { margin-bottom: 5px; }
+.ux-paper .p-row { display: flex; justify-content: space-between; gap: 8px; }
+.ux-paper ul { margin: 2px 0 4px; padding-left: 16px; }
+.ux-paper li { margin-bottom: 1.5px; }
+.ux-paper .p-cw { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 8px; font-size: 10.5px; }
+.ux-paper .p-sk { margin: 2px 0; font-size: 11px; }

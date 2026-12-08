@@ -13,7 +13,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import db
-from security import bad, text
+from security import auth, bad, text
 
 bp = Blueprint("resume", __name__, url_prefix="/api/resume")
 
@@ -147,6 +147,7 @@ def analyze_resume(role, raw_text):
     has_phone = bool(re.search(r"\d{8,}", re.sub(r"[\s\-()+]", "", low)))
     has_links = ("github.com" in low or "linkedin.com" in low or "http" in low)
     has_projects = ("project" in low or any(v in low for v in ACTION_VERBS))
+    has_metrics = bool(re.search(r"\b\d+\s*(%|x|\+|users|students|hours|days|ms|sec|records|projects)\b", low))
     has_education = any(w in low for w in ("b.tech", "btech", "b.e", "b.com", "bcom", "mba", "bba", "bca", "mca", "b.sc", "bsc", "college", "university", "bachelor", "master", "degree", "education"))
     word_count = len(re.findall(r"\S+", raw_text or ""))
 
@@ -158,30 +159,58 @@ def analyze_resume(role, raw_text):
         {"label": "Good length (120+ words)", "ok": word_count >= 120},
     ]
 
-    kw_score = (len(matched) / len(keywords)) * 70 if keywords else 0
-    sec_score = (sum(1 for c in checks if c["ok"]) / len(checks)) * 30
-    score = min(100, round(kw_score + sec_score))
+    kw_pct = round((len(matched) / len(keywords)) * 100) if keywords else 100
+    contact_pct = (45 if has_email else 0) + (35 if has_phone else 0) + (20 if has_links else 0)
+    proj_pct = (55 if has_projects else 15) + (45 if has_metrics else 15)
+    edu_pct = 100 if has_education else 25
+    fmt_pct = 100 if word_count >= 180 else (75 if word_count >= 120 else 45)
 
-    tips = []
+    breakdown = [
+        {"label": "Personal Details", "score": min(100, contact_pct)},
+        {"label": "Skills & Keywords", "score": kw_pct},
+        {"label": "Projects & Impact", "score": min(100, proj_pct)},
+        {"label": "Education", "score": edu_pct},
+        {"label": "Format & ATS Parsing", "score": fmt_pct},
+    ]
+
+    kw_score = (len(matched) / len(keywords)) * 60 if keywords else 0
+    sec_score = (sum(1 for c in checks if c["ok"]) / len(checks)) * 40
+    score = min(100, round(kw_score + sec_score))
+    potential_score = min(98, max(score + (12 if score < 85 else 4), score))
+
+    issues = []
+    fixes = []
     if missing:
-        tips.append(f"Add relevant {role} keywords you actually know: {', '.join(missing[:6])}.")
+        issues.append(f"Missing {len(missing)} high-value {role} keywords: {', '.join(missing[:5])}.")
+        fixes.append(f"Include skills you know ({', '.join(missing[:5])}) inside Skills and project bullets.")
+    if not has_metrics:
+        issues.append("Project bullets lack quantified impact metrics (numbers, %, scale).")
+        fixes.append("Quantify achievements with numbers, percentages, or user/time impact (e.g. 'Reduced load time by 40%').")
     if not has_links:
-        tips.append("Include your LinkedIn or GitHub URL so recruiters can review your profile.")
-    if not has_projects:
-        tips.append("Describe 2–3 projects using action verbs (Developed, Implemented, Built, Analyzed) with clear outcomes.")
+        issues.append("Missing LinkedIn or GitHub profile URL.")
+        fixes.append("Add clickable GitHub and LinkedIn links in the header so recruiters can review your profile.")
+    if not has_education:
+        issues.append("Education section not clearly detected.")
+        fixes.append("Include your degree, college/university name, and graduation year cleanly.")
     if word_count < 120:
-        tips.append("Add structured project bullet points and coursework/skills so your resume hits 150–450 words.")
+        issues.append("Resume content is too brief for ATS parsers to extract full context.")
+        fixes.append("Expand project bullets and add coursework/skills to reach 180–450 words.")
     if not (has_email and has_phone):
-        tips.append("Make sure both a valid email address and phone number are listed at the top.")
+        issues.append("Complete contact information (email + phone) was not found.")
+        fixes.append("Place both a valid email address and phone number cleanly at the top.")
 
     return {
         "role": role,
         "score": score,
+        "potential_score": potential_score,
         "word_count": word_count,
         "matched_keywords": matched,
         "missing_keywords": missing,
         "checks": checks,
-        "tips": tips,
+        "breakdown": breakdown,
+        "issues": issues,
+        "fixes": fixes,
+        "tips": fixes,
     }
 
 
@@ -207,8 +236,9 @@ def check_resume():
 
 
 @bp.post("/generate")
+@auth()
 def generate_resume_pdf():
-    """Render Jake's Resume (sb2nov/resume) clean single-page academic LaTeX-style PDF."""
+    """Render an ATS-verified single-page academic resume PDF (sign-in required)."""
     b = request.get_json(silent=True) or {}
     name = text(b, "name", 120, True, "Full name")
     email = text(b, "email", 160, True, "Email")
