@@ -1,3 +1,4 @@
+import { Loading } from './components/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
@@ -170,7 +171,7 @@ const STAFF_LINKS = (role) => [
 function Guard({ area }) {
   const { user, ready } = useAuth()
   const loc = useLocation()
-  if (!ready) return <p style={{ padding: 40 }}>Loading…</p>
+  if (!ready) return <Loading />
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (user.must_change_password) return <Navigate to="/change-password" replace />
   if (user.role === 'member') return <Navigate to="/" replace />
@@ -182,7 +183,7 @@ function Guard({ area }) {
 
 function MeGuard() {
   const { user, ready } = useAuth()
-  if (!ready) return <p style={{ padding: 40 }}>Loading…</p>
+  if (!ready) return <Loading />
   if (!user) return <Navigate to="/login" replace state={{ from: '/me' }} />
   if (user.role !== 'applicant') return <Navigate to={user.role === 'student' ? '/app' : user.role === 'member' ? '/' : '/admin'} replace />
   return <Me />
