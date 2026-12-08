@@ -18,3 +18,27 @@
 .np-bar .go { background: #1f6fff; color: #fff; }
 .np-bar .no { background: none; color: var(--muted, #667); padding: 8px; }
 @media (min-width: 821px) { .np-bar { left: auto; right: 20px; bottom: 20px; margin: 0; } }
+
+/* ---------------------------------------------------------------- Resume box on the Jobs tab: our key feature, so it stands out.
+   Targets the box by its link address (/jobs/resume). */
+a[href="/jobs/resume"] {
+  position: relative; display: inline-flex !important; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px;
+  min-width: 230px; padding: 16px 22px !important; border: 0 !important; border-radius: 18px !important; text-decoration: none;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c5cff 55%, #3b82f6 100%) !important;
+  box-shadow: 0 14px 30px -10px rgba(79, 70, 229, .65), 0 0 0 0 rgba(124, 92, 255, .55);
+  animation: resumePulse 2.6s ease-in-out infinite; transition: transform .18s ease;
+}
+a[href="/jobs/resume"], a[href="/jobs/resume"] * { color: #fff !important; }
+a[href="/jobs/resume"] * { opacity: 1 !important; }
+a[href="/jobs/resume"] :first-child { font-size: 1.05em; }
+a[href="/jobs/resume"]:hover, a[href="/jobs/resume"]:focus-visible { transform: translateY(-3px) scale(1.02); }
+a[href="/jobs/resume"]::after {                       /* small ribbon */
+  content: "FREE · ATS SCORE"; position: absolute; top: -10px; right: 12px; padding: 4px 10px; border-radius: 999px;
+  background: #ffb020; color: #3a2600; font-size: 10px; font-weight: 800; letter-spacing: .04em; box-shadow: 0 6px 14px -6px rgba(255, 176, 32, .9);
+}
+@keyframes resumePulse {
+  0%, 100% { box-shadow: 0 14px 30px -10px rgba(79, 70, 229, .65), 0 0 0 0 rgba(124, 92, 255, .50); }
+  50%      { box-shadow: 0 14px 30px -10px rgba(79, 70, 229, .65), 0 0 0 12px rgba(124, 92, 255, 0); }
+}
+@media (prefers-reduced-motion: reduce) { a[href="/jobs/resume"] { animation: none; } }
+@media (max-width: 520px) { a[href="/jobs/resume"] { width: 100%; box-sizing: border-box; } }
