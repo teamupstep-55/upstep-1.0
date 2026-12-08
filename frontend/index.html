@@ -25,11 +25,8 @@
     <div id="root"></div>
     <div id="us-splash" aria-hidden="true"><div><i></i><i></i><i></i></div></div>
     <style>
-      /* installed app only: keep the loader on screen for 2 seconds at start */
-      #us-splash{display:none}
-      @media (display-mode: standalone){
-        #us-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#f7f9fe;animation:us-hide .3s ease 2s forwards}
-      }
+      /* keep the loader on screen for 2 seconds on first load, in the app and the website */
+      #us-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#f7f9fe;animation:us-hide .3s ease 2s forwards}
       @keyframes us-hide{to{opacity:0;visibility:hidden}}
     </style>
     <div id="us-loader" role="status" aria-label="Loading"><div><i></i><i></i><i></i></div></div>
