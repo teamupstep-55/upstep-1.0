@@ -15,6 +15,7 @@ import alerts
 import db
 from security import ApiError, password_problem
 
+import seo
 load_dotenv()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -128,10 +129,12 @@ def create_app(test_config=None):
     origins = [o.strip() for o in env("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
     CORS(app, resources={r"/api/*": {"origins": origins}}, allow_headers=["Authorization", "Content-Type"])
 
-    from routes import (ads, applicant, auth_routes, automation_routes, certs, chat, classes, classes_admin, common, cron, intern_admin, jobs, legal, mcq,
+    from routes import (ads, applicant, auth_routes, automation_routes, certs, chat, classes, classes_admin, common, courses, cron, intern_admin, jobs, legal, mcq,
                         payments, public, resume, staff, student)
-    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, applicant, mcq, intern_admin, jobs, resume, payments, certs, ads, automation_routes, cron):
+    for mod in (auth_routes, public, student, staff, chat, common, legal, classes, classes_admin, courses, applicant, mcq, intern_admin, jobs, resume, payments, certs, ads, automation_routes, cron):
         app.register_blueprint(mod.bp)
+    from routes import notify
+    app.register_blueprint(notify.bp)
     import seo
     app.register_blueprint(seo.bp)                              # last: its catch-all serves the React app
 

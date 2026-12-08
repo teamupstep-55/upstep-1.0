@@ -93,6 +93,12 @@ export default function Jobs() {
         <h1 className="ux-h2" style={{ marginTop: 10 }}>Remote &amp; Pune Jobs</h1>
         <p className="ux-lead">Auto-synced Pune-based openings and remote-only jobs from Jobicy India, Himalayas, Remotive, Arbeitnow &amp; tech boards—plus 1-click LinkedIn &amp; Google Careers search.</p>
 
+        <Link to="/jobs/resume" className="ux-sq" aria-label="Open Resume Builder and ATS checker">
+          <span className="ux-sq-ico" aria-hidden="true">📄</span>
+          <b>Resume</b>
+          <small>Build &amp; ATS check</small>
+        </Link>
+
         <div className="ux-jobs-quick">
           <a className="gz-btn blue sm" href={linkedInJobsUrl} target="_blank" rel="noopener noreferrer">
             LinkedIn Remote Jobs ↗

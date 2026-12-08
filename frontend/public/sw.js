@@ -1,6 +1,6 @@
 // UpStep service worker. Makes the site installable and fast, and shows a friendly page when offline.
 // It NEVER stores /api/ calls: test questions, the 30-second timer, logins and offers must always come live from the server.
-const VERSION = 'upstep-v1'
+const VERSION = 'upstep-v2'
 const SHELL = ['/offline.html', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (e) => {
@@ -30,4 +30,36 @@ self.addEventListener('fetch', (e) => {
       })),
     )
   }
+})
+
+// ---- Push notifications (chat, approvals, new applications, class enquiries ...). The server sends {title, body, url, tag}.
+self.addEventListener('push', (e) => {
+  let d = {}
+  try { d = e.data ? e.data.json() : {} } catch { d = { title: 'UpStep', body: e.data ? e.data.text() : '' } }
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      // the app is open and on screen: the blue badges already show it, so no pop-up
+      if (wins.some((w) => w.visibilityState === 'visible')) return undefined
+      return self.registration.showNotification(d.title || 'UpStep', {
+        body: d.body || '',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/favicon-32.png',
+        tag: d.tag || undefined,
+        renotify: Boolean(d.tag),
+        data: { url: d.url || '/' },
+      })
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const w = wins[0]
+      if (w) return w.focus().then(() => (w.navigate ? w.navigate(url) : undefined)).catch(() => self.clients.openWindow(url))
+      return self.clients.openWindow(url)
+    }),
+  )
 })

@@ -499,6 +499,9 @@ def send_mail(to_email, subject, body, attachments=None, low=False, html=None):
                 status = "failed"
     db.run("insert into outbox (to_email, subject, body, status, channel, sent_at) values (%s,%s,%s,%s,'email', case when %s then now() end)",
            (to_email or "", subject[:200], body, status, bool(sent_at)))
+    if not low:
+        import push
+        push.on_mail(to_email, subject, body)        # same alert as a phone notification
     return status
 
 

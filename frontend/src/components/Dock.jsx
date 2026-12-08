@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { NavBadge, badgeFor, useNotify } from './NotifyUI'
 
 /* Mobile bottom dock (UI only). Shown below 820px, hidden on desktop by app-theme.css. */
 const P = {
@@ -15,6 +16,7 @@ const P = {
   chat: <path d="M4 5h16v11H9l-5 4z" />,
   team: <><circle cx="9" cy="8" r="3.5" /><path d="M2 20c.7-3.5 3-5 7-5s6.3 1.5 7 5M17 5a3.5 3.5 0 0 1 0 7M18 15c2.5.5 3.7 2 4 5" /></>,
   check: <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" /></>,
+  book: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
   more: <><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></>,
 }
 const Ico = ({ n }) => (
@@ -48,14 +50,14 @@ export function PublicDock() {
   const items = [
     { to: '/', label: 'Home', icon: 'home', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
     { to: '/jobs', label: 'Jobs', icon: 'case' },
-    { to: '/resume', label: 'Resume', icon: 'tasks' },
+    { to: '/courses', label: 'Courses', icon: 'book' },
     { to: '/apply', label: 'Apply', icon: 'plus' },
     { to: '/help', label: 'Help', icon: 'info' },
   ]
   let active = -1
   if (pathname === '/') active = 0
   else if (pathname.startsWith('/jobs')) active = 1
-  else if (pathname.startsWith('/resume')) active = 2
+  else if (pathname.startsWith('/courses')) active = 2
   else if (pathname.startsWith('/apply')) active = 3
   else if (pathname.startsWith('/help')) active = 4
   return <Dock items={items} active={active} />
@@ -64,6 +66,7 @@ export function PublicDock() {
 /* Intern + staff shell: 4 main pages + "More" sheet with every page and sign out */
 export function AppDock({ links, student, chatUnread = 0 }) {
   const { user, logout } = useAuth()
+  const nc = useNotify()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [pathname])
@@ -74,9 +77,9 @@ export function AppDock({ links, student, chatUnread = 0 }) {
       : [['/admin', 'Overview', 'home', true], ['/admin/applications', 'Apply', 'plus'], ['/admin/students', 'Students', 'team'], ['/admin/chat', 'Chat', 'chat']]
   const hit = main.findIndex(([to, , , end]) => (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)))
   const active = open ? 4 : hit < 0 ? 4 : hit
-  const items = [
-    ...main.map(([to, label, icon]) => ({ to, label, icon, badge: icon === 'chat' ? chatUnread : 0 })),
-    { label: 'More', icon: 'more', onClick: () => setOpen((o) => !o) },
+    const items = [
+    ...main.map(([to, label, icon]) => ({ to, label, icon, badge: icon === 'chat' ? chatUnread : badgeFor(to, nc) })),
+    { label: 'More', icon: 'more', badge: links.filter((l) => !main.some(([to]) => to === l.to)).reduce((a, l) => a + badgeFor(l.to, nc), 0), onClick: () => setOpen((o) => !o) },
   ]
   return (
     <>
@@ -85,7 +88,7 @@ export function AppDock({ links, student, chatUnread = 0 }) {
           <div className="sheet" role="dialog" aria-label="All pages" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-h"><b>{user.name}</b><span>{user.role === 'student' ? 'Student' : user.role === 'mentor' ? 'Mentor' : 'Admin'}</span></div>
             <div className="sheet-g">
-              {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `sheet-l ${isActive ? 'on' : ''}`}>{l.label}</NavLink>)}
+              {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `sheet-l ${isActive ? 'on' : ''}`}><span>{l.label}</span><NavBadge n={badgeFor(l.to, nc)} /></NavLink>)}
             </div>
             <button className="btn ghost" style={{ width: '100%' }} onClick={logout}>Sign out</button>
           </div>

@@ -1,0 +1,20 @@
+/* Blue notification dots, WhatsApp style. Imported by NotifyUI.jsx. */
+.nb { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 8px; border-radius: 999px;
+  background: #1f6fff; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--white, #fff); }
+.nb.sm { min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; margin-left: 6px; }
+.nb.dock { position: absolute; top: 4px; right: 10px; margin: 0; min-width: 17px; height: 17px; padding: 0 4px; font-size: 10px; }
+/* the chat badges that already existed turn blue too, so every notification looks the same */
+.ux-wa-badge, .ux-wa-dock { background: #1f6fff !important; color: #fff !important; }
+.ux-wa-pop { border-color: #1f6fff !important; }
+.side .nl { display: flex; align-items: center; justify-content: space-between; }
+.sheet-l { display: flex !important; align-items: center; justify-content: space-between; }
+.dk-t { position: relative; }
+
+/* "Turn on notifications" banner */
+.np-bar { position: fixed; left: 12px; right: 12px; bottom: 92px; z-index: 70; display: flex; align-items: center; gap: 10px; max-width: 460px; margin: 0 auto;
+  background: var(--white, #fff); color: var(--ink, #0f1a33); border: 1.5px solid #1f6fff; border-radius: 16px; padding: 10px 12px; box-shadow: 0 18px 40px -14px rgba(15, 26, 51, .35); }
+.np-bar span { flex: 1; font-size: 13px; font-weight: 600; }
+.np-bar button { border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.np-bar .go { background: #1f6fff; color: #fff; }
+.np-bar .no { background: none; color: var(--muted, #667); padding: 8px; }
+@media (min-width: 821px) { .np-bar { left: auto; right: 20px; bottom: 20px; margin: 0; } }

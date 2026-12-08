@@ -296,3 +296,19 @@ html[data-theme="dark"] .pub-shell .gz { --bg: #f6f8fd; --card: #ffffff; --ink: 
 .ux-paper li { margin-bottom: 1.5px; }
 .ux-paper .p-cw { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 8px; font-size: 10.5px; }
 .ux-paper .p-sk { margin: 2px 0; font-size: 11px; }
+
+/* Resume square on /jobs (opens /jobs/resume) */
+.ux-sq { width: 112px; height: 112px; margin-top: 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; transition: transform .2s, border-color .2s; }
+.ux-sq:hover { transform: translateY(-3px); border-color: var(--acc); }
+.ux-sq-ico { font-size: 28px; line-height: 1; margin-bottom: 4px; }
+.ux-sq b { font-size: 14px; } .ux-sq small { font-size: 11px; color: var(--mute); font-weight: 600; }
+
+/* Courses tab + class register / dashboard */
+.ux-course-fee { font-weight: 800; font-size: 16px; color: var(--acc); }
+.ux-cf-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; }
+.ux-cf-2 > .gz-input { margin-top: 8px; }
+.ux-cf-course { border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+.ux-cf-terms { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin-top: 6px; }
+.ux-cd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.ux-cd-stats .gz-card { margin: 0; padding: 14px; text-align: center; }
+.ux-cd-stats b { display: block; font-size: 22px; } .ux-cd-stats span { font-size: 12px; color: var(--mute); font-weight: 600; }

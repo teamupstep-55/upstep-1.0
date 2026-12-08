@@ -3,6 +3,7 @@ import { useAuth, useSite } from '../auth'
 import { Brand } from './Brand'
 import { PublicDock } from './Dock'
 import { ThemeToggle } from './Theme'
+import { DashBadge } from './NotifyUI'
 
 // One look for every public and intern page: soft orbs, top bar (links on desktop), bottom dock (phones), light/dark switch.
 export function UxPage({ children, narrow, bare, onBack }) {
@@ -10,20 +11,20 @@ export function UxPage({ children, narrow, bare, onBack }) {
   const site = useSite()
   const nav = useNavigate()
   const loc = useLocation()
-  const dash = user ? (user.role === 'applicant' ? '/me' : user.role === 'student' ? '/app' : user.role === 'member' ? '/' : '/admin') : null
+  const dash = user ? (user.role === 'applicant' ? '/me' : user.role === 'student' ? '/app' : user.role === 'member' ? '/courses/dashboard' : '/admin') : null
   return (
     <div className="gz ux">
       <div className="ux-orb o1" aria-hidden="true" /><div className="ux-orb o2" aria-hidden="true" />
       <header className="ux-top">
         <Brand />
         <nav className="ux-nav" aria-label="Site">
-          <NavLink to="/" end>Home</NavLink><NavLink to="/jobs">Jobs</NavLink><NavLink to="/resume">Resume</NavLink><NavLink to="/help">Help</NavLink>
+          <NavLink to="/" end>Home</NavLink><NavLink to="/jobs">Jobs</NavLink><NavLink to="/courses">Courses</NavLink><NavLink to="/help">Help</NavLink>
         </nav>
         <div className="ux-act">
           <ThemeToggle />
           {dash ? (
             <>
-              <Link className="gz-btn ghost sm" to={dash}>Dashboard</Link>
+              <Link className="gz-btn ghost sm" to={dash}>Dashboard<DashBadge /></Link>
               <Link className="gz-btn blue sm ux-hide-sm" to="/apply">Apply now</Link>
             </>
           ) : (

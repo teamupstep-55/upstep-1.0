@@ -9,3 +9,4 @@ segno>=1.6
 pypdf>=4.0
 reportlab>=4.0
 redis>=5.0   # optional: shared rate limits
+pywebpush>=2.0   # phone push notifications

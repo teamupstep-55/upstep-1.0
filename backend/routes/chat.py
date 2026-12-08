@@ -1,6 +1,7 @@
 from flask import Blueprint, g, jsonify, request
 
 import db
+import push
 from core import can_use_channel, ensure_mentor_channel
 from security import allow, auth, bad, text
 
@@ -67,12 +68,13 @@ def messages(cid):
 @bp.post("/channels/<int:cid>/messages")
 @auth("student", "staff")
 def send(cid):
-    _channel(cid)
+    ch = _channel(cid)
     if not allow(f"chat:{g.user['id']}", 30, 60):
         bad("You are sending messages too fast. Wait a moment.", 429)
     body = text(request.get_json(silent=True) or {}, "body", 2000, True, "Message")
     row = db.one("insert into messages (channel_id, sender_id, body) values (%s,%s,%s) returning id, created_at",
                  (cid, g.user["id"], body))
+    push.on_chat(ch, g.user, body)                       # phone notification to the other people in this chat
     return jsonify(message={"id": row["id"], "body": body, "created_at": row["created_at"], "sender_id": g.user["id"],
                             "sender_name": g.user["name"], "sender_role": g.user["role"]}), 201
 

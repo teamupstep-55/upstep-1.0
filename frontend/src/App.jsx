@@ -6,6 +6,7 @@ import { useAuth, useSite } from './auth'
 import { Brand } from './components/Brand'
 import { ThemeToggle } from './components/Theme'
 import { AppDock } from './components/Dock'
+import { NavBadge, badgeFor, useNotify } from './components/NotifyUI'
 import Home from './pages/public/Home'
 import PathPage from './pages/public/PathPage'
 import Help from './pages/public/Help'
@@ -41,6 +42,9 @@ import Me from './pages/public/Me'
 import Reviews from './pages/public/Reviews'
 import Resume from './pages/public/Resume'
 import Jobs from './pages/public/Jobs'
+import Courses from './pages/public/Courses'
+import ClassRegister from './pages/public/ClassRegister'
+import ClassDashboard from './pages/public/ClassDashboard'
 import JobsAdmin from './pages/staff/JobsAdmin'
 import CompletionForm from './pages/public/CompletionForm'
 import Pay from './pages/public/Pay'
@@ -51,6 +55,7 @@ import Slots from './pages/staff/Slots'
 import Automation from './pages/staff/Automation'
 import Money from './pages/staff/Money'
 import LegalAdmin from './pages/staff/LegalAdmin'
+import ClassApprovals from './pages/staff/ClassApprovals'
 
 function Shell({ links }) {
   const { user, logout } = useAuth()
@@ -58,6 +63,7 @@ function Shell({ links }) {
   const loc = useLocation()
   const homePath = user.role === 'student' ? '/app' : '/admin'
   const chatPath = user.role === 'student' ? '/app/chat' : '/admin/chat'
+  const nc = useNotify()
   const [chatUnread, setChatUnread] = useState(0)
   const [chatPop, setChatPop] = useState(null)
   const prevMaxRef = useRef(0)
@@ -108,7 +114,7 @@ function Shell({ links }) {
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nl ${isActive ? 'active' : ''}`}>
               <span>{l.label}</span>
-              {l.to === chatPath && chatUnread > 0 && <span className="ux-wa-badge" aria-label={`${chatUnread} unread messages`}>{chatUnread}</span>}
+              <NavBadge n={l.to === chatPath ? chatUnread : badgeFor(l.to, nc)} />
             </NavLink>
           ))}
         </nav>
@@ -159,6 +165,7 @@ const STAFF_LINKS = (role) => [
   ...(role === 'mentor' ? [{ to: '/admin/slots', label: 'Interview slots' }] : []),
   ...(role === 'admin' ? [
     { to: '/admin/jobs', label: 'Remote Jobs' },
+    { to: '/admin/class-approvals', label: 'Class approvals' },
     { to: '/admin/tests', label: 'Tests' }, { to: '/admin/test-results', label: 'Test Results' }, { to: '/admin/intern-programme', label: 'Intern programme' },
     { to: '/admin/interviews', label: 'Interviews' },
     { to: '/admin/slots', label: 'Interview slots' },
@@ -204,7 +211,11 @@ export default function App() {
       <Route path="/path" element={<PathPage />} />
       <Route path="/reviews" element={<Reviews />} />
       <Route path="/jobs" element={<Jobs />} />
-      <Route path="/resume" element={<Resume />} />
+      <Route path="/jobs/resume" element={<Resume />} />
+      <Route path="/resume" element={<Navigate to="/jobs/resume" replace />} />
+      <Route path="/courses" element={<Courses />} />
+      <Route path="/courses/register" element={<ClassRegister />} />
+      <Route path="/courses/dashboard" element={<ClassDashboard />} />
       <Route path="/help" element={<Help />} />
       <Route path="/apply" element={<Apply />} />
       <Route path="/login" element={<Login />} />
@@ -259,6 +270,7 @@ export default function App() {
         <Route path="money" element={<Money />} />
         <Route path="automation" element={<Automation />} />
         <Route path="legal" element={<LegalAdmin />} />
+        <Route path="class-approvals" element={<ClassApprovals />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

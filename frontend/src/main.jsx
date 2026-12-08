@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { AuthProvider } from './auth'
 import { ToastProvider } from './components/ui'
+import { PushPrompt } from './components/NotifyUI'
 import './styles.css'
 import './directory.css'
 import './genz.css'
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider>
         <ToastProvider>
           <App />
+          <PushPrompt />
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
