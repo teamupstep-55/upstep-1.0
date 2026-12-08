@@ -27,11 +27,11 @@
     <style>
       #us-loader{position:fixed;inset:0;display:grid;place-items:center;background:#f7f9fe}
       #root:not(:empty)~#us-loader{display:none}
-      #us-loader div{position:relative;width:96px;height:96px;animation:us-spin 2s linear infinite}
-      #us-loader i{position:absolute;border-radius:50%;animation:us-pulse 1s ease-in-out infinite alternate}
+      #us-loader div{position:relative;width:96px;height:96px;animation:us-spin 4.5s linear infinite}
+      #us-loader i{position:absolute;border-radius:50%;animation:us-pulse 1.8s ease-in-out infinite alternate}
       #us-loader i:nth-child(1){width:42px;height:42px;left:27px;top:0;background:#4bd5f7}
-      #us-loader i:nth-child(2){width:46px;height:46px;left:4px;top:46px;background:#039acb;animation-delay:-.33s}
-      #us-loader i:nth-child(3){width:30px;height:30px;left:60px;top:48px;background:#18c1c1;animation-delay:-.66s}
+      #us-loader i:nth-child(2){width:46px;height:46px;left:4px;top:46px;background:#039acb;animation-delay:-.6s}
+      #us-loader i:nth-child(3){width:30px;height:30px;left:60px;top:48px;background:#18c1c1;animation-delay:-1.2s}
       @keyframes us-spin{to{transform:rotate(360deg)}}
       @keyframes us-pulse{from{transform:scale(.65)}to{transform:scale(1.1)}}
     </style>
